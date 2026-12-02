@@ -8,16 +8,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:lookup/data/local_store.dart';
+import 'package:lookup/domain/finder/compass_check.dart';
 import 'package:lookup/domain/finder/finder_stats.dart';
 import 'package:lookup/domain/models/settings.dart';
 import 'package:lookup/domain/models/sky_event.dart';
 import 'package:lookup/domain/orbit/omm.dart';
 import 'package:lookup/domain/passes/pass_predictor.dart';
 import 'package:lookup/domain/sky/landmarks.dart';
+import 'package:lookup/domain/sky/wmm.dart';
+import 'package:lookup/services/compass.dart';
 import 'package:lookup/state/providers.dart';
 import 'package:lookup/ui/finder_camera.dart';
 import 'package:lookup/ui/finder_screen.dart';
 import 'package:lookup/ui/pip/pip_aim.dart';
+import 'package:lookup/ui/pip/pip_loops.dart';
 
 class _Settings extends SettingsNotifier {
   @override
@@ -33,7 +37,10 @@ class _Coached extends SettingsNotifier {
 
 void main() {
   // The first lock saves the coach mark as seen.
-  setUp(() => SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty());
+  setUp(() {
+    SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
+    headingFixes.clear();
+  });
   final now = DateTime.utc(2026, 10, 25, 23);
   // A target due north on the horizon (declination at Nashville is ~-4°).
   final event = SkyEvent(
@@ -69,6 +76,60 @@ void main() {
     await t.pump();
     return c;
   }
+
+  // A magnet in the case can turn the compass round: Pip mustn't then lead
+  // to the wrong side of the sky. It stops, shows the figure-8, keeps the
+  // plain words (they don't need the phone's compass), and comes back when
+  // the readings are right again.
+  testWidgets('a confused compass: no route or ring, Pip loops, then knows the way again', (t) async {
+    var wall = DateTime.now();
+    CompassSample trueReading(List<double> r) {
+      final f = magneticField(36.17, -86.78, decimalYear: decimalYear(wall.toUtc()));
+      final w = [f.y / 1000, f.x / 1000, -f.z / 1000]; // ENU
+      double d(int j) => r[j] * w[0] + r[3 + j] * w[1] + r[6 + j] * w[2];
+      return CompassSample(d(0), d(1), d(2), CompassAccuracy.high);
+    }
+
+    final c = StreamController<List<double>>(sync: true);
+    final m = StreamController<CompassSample>(sync: true);
+    await t.pumpWidget(ProviderScope(
+      overrides: [
+        settingsProvider.overrideWith(_Coached.new),
+        clockProvider.overrideWith((_) => Stream.value(now)),
+      ],
+      child: MaterialApp(
+        home: FinderScreen(event: event, orientationStream: c.stream, compassStream: m.stream, compassClock: () => wall),
+      ),
+    ));
+    await t.pump();
+    c.add(east);
+    await t.pump();
+    expect(find.byType(PipAim), findsOneWidget);
+
+    const bad = CompassSample(300, 0, 0, CompassAccuracy.high);
+    m.add(bad);
+    wall = wall.add(const Duration(milliseconds: 1600));
+    m.add(bad);
+    await t.pump();
+    expect(find.byType(PipLoops), findsOneWidget);
+    expect(find.byType(PipAim), findsNothing, reason: 'Pip leads nowhere while lost');
+    expect(find.text('Pip\'s lost north. Wave your phone in a figure-8, like Pip.'), findsOneWidget);
+    expect(find.text('Look north, low on the horizon'), findsOneWidget);
+    expect(find.textContaining('°'), findsNothing);
+
+    m.add(trueReading(east));
+    wall = wall.add(const Duration(milliseconds: 2100));
+    m.add(trueReading(east));
+    await t.pump();
+    expect(find.byType(PipLoops), findsNothing);
+    expect(find.byType(PipAim), findsOneWidget);
+    expect(find.text('Pip knows the way again.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 3));
+    expect(find.text('Pip knows the way again.'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    unawaited(c.close());
+    unawaited(m.close());
+  });
 
   // The words go to VoiceOver, not the screen: Pip's live region carries
   // them, so a blind user hears each change as they turn.

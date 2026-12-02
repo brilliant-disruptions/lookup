@@ -19,6 +19,7 @@ import 'package:satellite_observer/satellite_observer.dart';
 
 import '../services/keep_awake.dart';
 import '../data/local_store.dart';
+import '../domain/finder/compass_check.dart';
 import '../domain/finder/firefly.dart';
 import '../domain/finder/pointing.dart';
 import '../domain/models/sky_event.dart';
@@ -27,6 +28,7 @@ import '../domain/sky/astro.dart';
 import '../domain/sky/direction.dart';
 import '../domain/sky/landmarks.dart';
 import '../domain/sky/wmm.dart';
+import '../services/compass.dart';
 import '../services/orientation.dart';
 import '../state/providers.dart';
 import '../state/sky_state.dart';
@@ -36,6 +38,7 @@ import 'format.dart';
 import 'kit/kit.dart';
 import 'look_sheet.dart';
 import 'pip/pip_aim.dart';
+import 'pip/pip_loops.dart';
 import 'sky/figure_spotlight.dart';
 import 'theme.dart';
 
@@ -148,7 +151,15 @@ class FinderTarget {
 }
 
 class FinderScreen extends ConsumerStatefulWidget {
-  const FinderScreen({super.key, required this.event, this.orientationStream, this.camera, this.countdown = false});
+  const FinderScreen({
+    super.key,
+    required this.event,
+    this.orientationStream,
+    this.compassStream,
+    this.compassClock,
+    this.camera,
+    this.countdown = false,
+  });
   final SkyEvent event;
 
   /// Opened for the final countdown: Pip waits at the rise point with a
@@ -157,6 +168,12 @@ class FinderScreen extends ConsumerStatefulWidget {
 
   /// Injected in tests; defaults to the fused rotation sensor.
   final Stream<List<double>>? orientationStream;
+
+  /// Injected in tests; defaults to the magnetometer (`services/compass.dart`).
+  final Stream<CompassSample>? compassStream;
+
+  /// The clock the compass check keeps time by; injected in tests.
+  final DateTime Function()? compassClock;
 
   /// Start over the camera; defaults to yes for things tracked live.
   final bool? camera;
@@ -203,6 +220,15 @@ class _FinderState extends ConsumerState<FinderScreen> with TickerProviderStateM
   FinderTarget? _target;
   double? _previewHeight;
 
+  /// Checks the compass against the field that should be here; while it's
+  /// confused (and the sky camera hasn't put it right), Pip is lost: it
+  /// leads nowhere and shows the figure-8 instead.
+  CompassWatch? _compass;
+
+  /// Pip was lost; shown for a moment once it knows the way again.
+  bool _lost = false, _foundAgain = false;
+  Timer? _foundTimer;
+
   @override
   void initState() {
     super.initState();
@@ -226,14 +252,52 @@ class _FinderState extends ConsumerState<FinderScreen> with TickerProviderStateM
     }
     _sub = stream?.listen((r) {
       if (!_since.isRunning) _since.start();
+      _compass?.rotation(r);
       setState(() => _r = r);
+      // A fix trusted for a while only (see HeadingFixBook) can lapse.
+      if (_pipLost != _lost) _lostOrFound();
     }, onError: (e) => setState(() => _error = '$e'));
     if (stream == null) _error ??= 'This device has no orientation sensor.';
+    // Checked from when the place is known (settings may still be loading).
+    ref.listenManual(settingsProvider, (_, next) {
+      final v = next.value;
+      if (_compass != null || v?.latitude == null || v?.longitude == null) return;
+      _compass = CompassWatch(
+        latDeg: v!.latitude!,
+        lonDeg: v.longitude!,
+        samples: widget.compassStream ?? (widget.orientationStream != null ? const Stream.empty() : null),
+        clock: widget.compassClock,
+        onChange: (_) => _lostOrFound(),
+      );
+    }, fireImmediately: true);
+  }
+
+  /// Whether Pip can't lead: the compass is confused and nothing has put
+  /// it right since.
+  bool get _pipLost => !(_compass?.canGuide() ?? true);
+
+  void _lostOrFound() {
+    if (!mounted) return;
+    final lost = _pipLost;
+    if (lost == _lost) return setState(() {});
+    setState(() {
+      _lost = lost;
+      _foundAgain = !lost;
+    });
+    _foundTimer?.cancel();
+    if (!lost) {
+      HapticFeedback.lightImpact();
+      _foundTimer = Timer(const Duration(seconds: 3), () {
+        if (mounted) setState(() => _foundAgain = false);
+      });
+    }
   }
 
   @override
   void dispose() {
     _landmarkHold?.cancel();
+    _foundTimer?.cancel();
+    _compass?.dispose();
     if (_since.isRunning) _store.recordFinderSession(_toLock);
     _ghost.dispose();
     _sub?.cancel();
@@ -254,7 +318,9 @@ class _FinderState extends ConsumerState<FinderScreen> with TickerProviderStateM
     figureFadeOn = !MediaQuery.disableAnimationsOf(context);
     final now = ref.watch(clockProvider).value ?? DateTime.now();
     final target = _target!.at(now);
-    final r = _r;
+    // Lost: nothing is drawn or led to from a compass that's wrong.
+    final lost = _pipLost;
+    final r = lost ? null : _r;
     final camera = r == null ? null : cameraDirection(r, declinationDeg: _declination);
     final e = widget.event;
     final nowUtc = now.toUtc();
@@ -428,8 +494,14 @@ class _FinderState extends ConsumerState<FinderScreen> with TickerProviderStateM
                       style: numeric(size: 22, color: LookUpColors.white),
                     ),
                   if (coach) const ScanHint('Bring the light into the ring'),
-                  Expanded(child: pip(false) ?? const SizedBox.expand()),
-                  // No sensor, or none yet: the compass words are all there is.
+                  Expanded(
+                    child: lost && _r != null
+                        ? const Center(child: IgnorePointer(child: PipLoops(key: Key('pip-lost'))))
+                        : pip(false) ?? const SizedBox.expand(),
+                  ),
+                  if (lost && _r != null) const ScanLine('Pip\'s lost north. Wave your phone in a figure-8, like Pip.'),
+                  if (_foundAgain && !lost && !(g?.onTarget ?? false)) const ScanLine('Pip knows the way again.'),
+                  // No sensor, none yet, or lost: the compass words are all there is.
                   if (g == null) ScanLine('Look ${compassWord(target.azimuthDeg)}, ${elevationWord(target.elevationDeg)}'),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
