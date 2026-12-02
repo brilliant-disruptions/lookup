@@ -1,3 +1,4 @@
+import CoreMotion
 import Flutter
 import UIKit
 import workmanager_apple
@@ -38,6 +39,11 @@ import ActivityKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LookUpAmbientLight") {
       FlutterEventChannel(name: "lookup/ambient_light", binaryMessenger: registrar.messenger())
         .setStreamHandler(AmbientLightHandler())
+    }
+    // Compass check for the camera screens (lib/services/compass.dart).
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LookUpCompass") {
+      FlutterEventChannel(name: "lookup/compass", binaryMessenger: registrar.messenger())
+        .setStreamHandler(CompassHandler())
     }
     // Catch it: manual long exposures (ios/Runner/LookUpCapture.swift).
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LookUpCapture") {
@@ -284,6 +290,39 @@ final class AmbientLightHandler: NSObject, FlutterStreamHandler {
   func onCancel(withArguments arguments: Any?) -> FlutterError? {
     if let observer { NotificationCenter.default.removeObserver(observer) }
     observer = nil
+    return nil
+  }
+}
+
+// MARK: - Compass check for the camera screens (lib/services/compass.dart)
+//
+// The calibrated magnetic field in the device frame (µT) and how sure
+// CoreMotion is of its calibration, ten times a second. Dart compares it
+// with the field that should be there to tell when the heading is off.
+final class CompassHandler: NSObject, FlutterStreamHandler {
+  private let motion = CMMotionManager()
+
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+    guard motion.isDeviceMotionAvailable,
+          CMMotionManager.availableAttitudeReferenceFrames().contains(.xMagneticNorthZVertical) else { return nil }
+    motion.deviceMotionUpdateInterval = 0.1
+    motion.startDeviceMotionUpdates(using: .xMagneticNorthZVertical, to: .main) { data, _ in
+      guard let m = data?.magneticField else { return }
+      let accuracy: Int
+      switch m.accuracy {
+      case .uncalibrated: accuracy = 0
+      case .low: accuracy = 1
+      case .medium: accuracy = 2
+      case .high: accuracy = 3
+      @unknown default: accuracy = -1
+      }
+      events([m.field.x, m.field.y, m.field.z, Double(accuracy)])
+    }
+    return nil
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    motion.stopDeviceMotionUpdates()
     return nil
   }
 }

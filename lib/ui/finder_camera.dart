@@ -4,6 +4,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'package:camera/camera.dart';
@@ -37,9 +38,17 @@ void showCameraTrouble(BuildContext context, String message, {required Future<vo
     ));
 }
 
+/// The brightness bytes of one camera frame, as `findBrightSpot` reads
+/// them: a pixel is at `offset + y·rowStride + x·pixelStride`.
+typedef LumaFrame = ({Uint8List bytes, int width, int height, int rowStride, int pixelStride, int offset});
+
 class CameraBackdrop extends StatefulWidget {
-  const CameraBackdrop({super.key, required this.onError, required this.onHeight});
+  const CameraBackdrop({super.key, required this.onError, required this.onHeight, this.onFrame});
   final void Function(String message) onError;
+
+  /// Given a frame about three times a second while set (the sky camera
+  /// uses it to check the compass against the Moon and bright planets).
+  final void Function(LumaFrame frame)? onFrame;
 
   /// Reports the on-screen height of the full camera frame, which is what
   /// the field of view maps to.
@@ -57,10 +66,54 @@ class CameraBackdropState extends State<CameraBackdrop> with WidgetsBindingObser
   Future<Uint8List?> takePicture() async {
     final c = _c;
     if (c == null || !c.value.isInitialized || c.value.isTakingPicture) return null;
+    // Some phones won't take a picture while frames are streaming.
+    final streaming = c.value.isStreamingImages;
     try {
+      if (streaming) await c.stopImageStream();
       return await (await c.takePicture()).readAsBytes();
     } catch (_) {
       return null;
+    } finally {
+      if (streaming && identical(_c, c)) unawaited(_stream(c));
+    }
+  }
+
+  DateTime _lastFrame = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Hands [CameraBackdrop.onFrame] a frame every 300 ms or so; the rest are
+  /// let go at once.
+  Future<void> _stream(CameraController c) async {
+    if (widget.onFrame == null || c.value.isStreamingImages) return;
+    try {
+      await c.startImageStream((img) {
+        final now = DateTime.now();
+        if (now.difference(_lastFrame) < const Duration(milliseconds: 300)) return;
+        _lastFrame = now;
+        final f = _luma(img);
+        if (f != null) widget.onFrame?.call(f);
+      });
+    } catch (_) {
+      // No frames: the compass check still runs without them.
+    }
+  }
+
+  /// The Y plane (Android, YUV) or the green of BGRA (iPhone).
+  static LumaFrame? _luma(CameraImage img) {
+    if (img.planes.isEmpty) return null;
+    final p = img.planes.first;
+    return switch (img.format.group) {
+      ImageFormatGroup.bgra8888 => (bytes: p.bytes, width: img.width, height: img.height, rowStride: p.bytesPerRow, pixelStride: 4, offset: 1),
+      ImageFormatGroup.yuv420 || ImageFormatGroup.nv21 =>
+        (bytes: p.bytes, width: img.width, height: img.height, rowStride: p.bytesPerRow, pixelStride: p.bytesPerPixel ?? 1, offset: 0),
+      _ => null,
+    };
+  }
+
+  static ImageFormatGroup get _format {
+    try {
+      return Platform.isIOS ? ImageFormatGroup.bgra8888 : ImageFormatGroup.yuv420;
+    } catch (_) {
+      return ImageFormatGroup.unknown;
     }
   }
 
@@ -81,13 +134,14 @@ class CameraBackdropState extends State<CameraBackdrop> with WidgetsBindingObser
         widget.onError('No back camera on this device.');
         return;
       }
-      final c = CameraController(back, ResolutionPreset.high, enableAudio: false);
+      final c = CameraController(back, ResolutionPreset.high, enableAudio: false, imageFormatGroup: _format);
       await c.initialize();
       if (!mounted) {
         await c.dispose();
         return;
       }
       setState(() => _c = c);
+      unawaited(_stream(c));
     } on CameraException catch (e) {
       widget.onError(e.code.contains('Denied') ? cameraOffMessage : 'The camera didn\'t start.');
     } catch (_) {

@@ -5,10 +5,13 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lookup/domain/finder/compass_check.dart';
 import 'package:lookup/domain/models/settings.dart';
 import 'package:lookup/domain/models/sky_event.dart';
 import 'package:lookup/domain/sky/astro.dart';
 import 'package:lookup/domain/sky/catalog.dart';
+import 'package:lookup/domain/sky/wmm.dart';
+import 'package:lookup/services/compass.dart';
 import 'package:lookup/state/providers.dart';
 import 'package:lookup/state/sky_state.dart';
 import 'package:lookup/ui/kit/kit.dart';
@@ -47,7 +50,10 @@ class _Home extends HomeNotifier {
 
 void main() {
   // The Pip beside the tabs reads settings (sleepy by day).
-  setUp(() => SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty());
+  setUp(() {
+    SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
+    headingFixes.clear();
+  });
 
   final now = DateTime.utc(2026, 10, 25, 3);
   final saturn = SkyThing(
@@ -161,7 +167,7 @@ void main() {
 
   // Guidance is said once, not every time: after the first visit the screen
   // is just the sky, Pip and the direction words.
-  testWidgets('the cloud and figure-8 hint shows the first time only', (t) async {
+  testWidgets('the cloud hint shows the first time only', (t) async {
     final container = ProviderContainer(overrides: [
       settingsProvider.overrideWith(_New.new),
       clockProvider.overrideWith((_) => Stream.value(now)),
@@ -184,6 +190,96 @@ void main() {
     await t.pumpWidget(screen());
     await t.pump();
     expect(find.byType(ScanHint), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  // The magnetometer's reading at pose [r] in Nashville's field, as the
+  // phone would give it with nothing wrong (µT, device frame).
+  CompassSample trueReading(List<double> r) {
+    final f = magneticField(36.17, -86.78, decimalYear: decimalYear(DateTime.now().toUtc()));
+    final w = [f.y / 1000, f.x / 1000, -f.z / 1000]; // ENU
+    double d(int j) => r[j] * w[0] + r[3 + j] * w[1] + r[6 + j] * w[2];
+    return CompassSample(d(0), d(1), d(2), CompassAccuracy.high);
+  }
+
+  // A magnet in the case: far stronger than the Earth's field. Pip mustn't
+  // lead anyone to the wrong side of the sky; it says it's lost north and
+  // shows the figure-8, then says so when it knows the way again.
+  testWidgets('a confused compass: Pip stops guiding and loops until it comes good', (t) async {
+    var wall = DateTime.now();
+    final c = StreamController<List<double>>(sync: true);
+    final m = StreamController<CompassSample>(sync: true);
+    addTearDown(c.close);
+    addTearDown(m.close);
+    await t.pumpWidget(ProviderScope(
+      overrides: [
+        settingsProvider.overrideWith(_Settings.new),
+        clockProvider.overrideWith((_) => Stream.value(now)),
+        skyCatalogProvider.overrideWith((_) async => SkyCatalog.empty),
+      ],
+      child: MaterialApp(
+        home: SkyCameraScreen(
+            things: [saturn], tracks: const [], orientationStream: c.stream, compassStream: m.stream, compassClock: () => wall, camera: false),
+      ),
+    ));
+    await t.pump();
+    c.add(south);
+    await t.pump();
+    expect(find.text('That\'s Saturn. Tap Pip to catch it!'), findsOneWidget);
+
+    // Bad for 1.5 s in a row before it's confused.
+    const bad = CompassSample(300, 0, 0, CompassAccuracy.high);
+    m.add(bad);
+    wall = wall.add(const Duration(milliseconds: 1600));
+    m.add(bad);
+    await t.pump();
+    expect(find.byKey(const Key('pip-lost')), findsOneWidget);
+    expect(find.byKey(const Key('sky-pip')), findsNothing, reason: 'Pip leads nowhere while lost');
+    expect(find.text('That\'s Saturn. Tap Pip to catch it!'), findsNothing, reason: 'nothing named from a wrong compass');
+    // Saturn is too low to line up on, so only the figure-8 is asked for.
+    expect(find.text('Pip\'s lost north. Wave your phone in a figure-8, like Pip.'), findsOneWidget);
+    expect(find.textContaining('°'), findsNothing);
+
+    // The phone recalibrates: good readings for 2 s and Pip is back.
+    c.add(east);
+    m.add(trueReading(east));
+    wall = wall.add(const Duration(milliseconds: 2100));
+    m.add(trueReading(east));
+    await t.pump();
+    expect(find.byKey(const Key('pip-lost')), findsNothing);
+    expect(find.byKey(const Key('sky-pip')), findsOneWidget);
+    expect(find.text('Pip knows the way again.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 3));
+    expect(find.text('Pip knows the way again.'), findsNothing, reason: 'said for a moment, then the guiding words');
+    expect(find.text('Turn right, tilt up a little for Saturn'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a good compass never stops Pip', (t) async {
+    var wall = DateTime.now();
+    final c = StreamController<List<double>>(sync: true);
+    final m = StreamController<CompassSample>(sync: true);
+    addTearDown(c.close);
+    addTearDown(m.close);
+    await t.pumpWidget(ProviderScope(
+      overrides: [
+        settingsProvider.overrideWith(_Settings.new),
+        clockProvider.overrideWith((_) => Stream.value(now)),
+        skyCatalogProvider.overrideWith((_) async => SkyCatalog.empty),
+      ],
+      child: MaterialApp(
+        home: SkyCameraScreen(
+            things: [saturn], tracks: const [], orientationStream: c.stream, compassStream: m.stream, compassClock: () => wall, camera: false),
+      ),
+    ));
+    await t.pump();
+    c.add(south);
+    m.add(trueReading(south));
+    wall = wall.add(const Duration(milliseconds: 1600));
+    m.add(trueReading(south));
+    await t.pump();
+    expect(find.byKey(const Key('pip-lost')), findsNothing);
+    expect(find.text('That\'s Saturn. Tap Pip to catch it!'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 

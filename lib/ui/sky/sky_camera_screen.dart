@@ -14,7 +14,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../services/compass.dart';
 import '../../services/keep_awake.dart';
+import '../../domain/finder/bright_spot.dart';
+import '../../domain/finder/compass_check.dart';
+import '../../domain/finder/heading_fix.dart';
 import '../../domain/finder/firefly.dart' show towardOnScreen;
 import '../../domain/finder/guide_target.dart';
 import '../../domain/finder/pointing.dart';
@@ -33,6 +37,7 @@ import '../format.dart';
 import '../kit/kit.dart';
 import '../theme.dart';
 import '../pip/pip_aim.dart';
+import '../pip/pip_loops.dart';
 import '../pro_camera_screen.dart';
 import '../pip/pip_button.dart' show pipCameHome, pipHomeOffset;
 import 'figure_spotlight.dart';
@@ -106,6 +111,8 @@ class SkyCameraScreen extends ConsumerStatefulWidget {
     this.lat,
     this.lon,
     this.orientationStream,
+    this.compassStream,
+    this.compassClock,
     this.camera = true,
     this.guideId,
   });
@@ -124,6 +131,12 @@ class SkyCameraScreen extends ConsumerStatefulWidget {
   /// Injected in tests; defaults to the fused rotation sensor.
   final Stream<List<double>>? orientationStream;
 
+  /// Injected in tests; defaults to the magnetometer (`services/compass.dart`).
+  final Stream<CompassSample>? compassStream;
+
+  /// The clock the compass check keeps time by; injected in tests.
+  final DateTime Function()? compassClock;
+
   /// Start with the camera on (tests turn it off).
   final bool camera;
 
@@ -139,8 +152,19 @@ class _SkyCameraState extends ConsumerState<SkyCameraScreen> with SingleTickerPr
   double? _previewHeight;
   double _declination = 0;
 
-  /// The cloud and figure-8 hint, shown the first time only.
+  /// The cloud hint, shown the first time only.
   late final bool _hint;
+
+  /// Checks the compass against the field that should be here; while it's
+  /// confused (and the sky hasn't put it right), Pip is lost and says so.
+  CompassWatch? _compass;
+
+  /// Lines the compass up on the Moon or a bright planet in the frames.
+  final _align = SkyAlign();
+
+  /// Pip was lost; shown for a moment once it knows the way again.
+  bool _lost = false, _foundAgain = false;
+  Timer? _foundTimer;
 
   @override
   void initState() {
@@ -161,12 +185,96 @@ class _SkyCameraState extends ConsumerState<SkyCameraScreen> with SingleTickerPr
     } catch (e) {
       _error = '$e';
     }
-    _sub = stream?.listen((r) => setState(() => _r = r), onError: (e) => setState(() => _error = '$e'));
+    _sub = stream?.listen((r) {
+      _compass?.rotation(r);
+      setState(() => _r = r);
+      // A fix trusted for a while only (see HeadingFixBook) can lapse.
+      if (_pipLost != _lost) _lostOrFound();
+    }, onError: (e) => setState(() => _error = '$e'));
     if (stream == null) _error ??= 'This device has no orientation sensor.';
+    // The compass is checked where you are, whatever the map shows, from
+    // when the place is known (settings may still be loading).
+    ref.listenManual(settingsProvider, (_, next) {
+      final v = next.value;
+      if (_compass != null || v?.latitude == null || v?.longitude == null) return;
+      _compass = CompassWatch(
+        latDeg: v!.latitude!,
+        lonDeg: v.longitude!,
+        samples: widget.compassStream ?? (widget.orientationStream != null ? const Stream.empty() : null),
+        clock: widget.compassClock,
+        onChange: (_) => _lostOrFound(),
+      );
+    }, fireImmediately: true);
+  }
+
+  /// Whether Pip can lead: not while the compass is confused, unless the sky
+  /// has put it right since. Never for another time (nothing to lead to).
+  bool get _pipLost => widget.time == null && !(_compass?.canGuide() ?? true);
+
+  void _lostOrFound() {
+    if (!mounted) return;
+    final lost = _pipLost;
+    if (lost == _lost) return setState(() {});
+    setState(() {
+      _lost = lost;
+      _foundAgain = !lost;
+    });
+    _foundTimer?.cancel();
+    if (!lost) {
+      HapticFeedback.lightImpact();
+      _foundTimer = Timer(const Duration(seconds: 3), () {
+        if (mounted) setState(() => _foundAgain = false);
+      });
+    }
+  }
+
+  /// A camera frame: if it shows the Moon or a bright planet near the
+  /// middle, and the compass disagrees about where it is, the compass is put
+  /// right without a word. Only for the sky as it is now, where you are.
+  void _onFrame(LumaFrame f) {
+    final r = _r;
+    final settings = ref.read(settingsProvider).value;
+    if (r == null || widget.time != null || settings?.latitude == null) return;
+    if (widget.lat != null && (widget.lat! - settings!.latitude!).abs() > 0.5) return;
+    final spot = findBrightSpot(f.bytes,
+        width: f.width, height: f.height, rowStride: f.rowStride, pixelStride: f.pixelStride, offset: f.offset);
+    final now = DateTime.now();
+    final utc = now.toUtc();
+    final bodies = [
+      for (final t in widget.things)
+        if (t.id == 'moon' || t.kind == 'Planet')
+          if (t.position(utc) case final h)
+            AlignBody(id: t.id, azimuthDeg: h.azimuthDeg, altitudeDeg: h.altitudeDeg, mag: t.mag, isMoon: t.id == 'moon'),
+    ];
+    final fix = _align.add(
+      camera: cameraDirection(r, declinationDeg: _declination),
+      spot: spot,
+      bodies: bodies,
+      at: now,
+      fixDeg: headingFixes.offsetDeg(now),
+      // A compass its own check calls good is only ever nudged.
+      maxFixDeg: _compass?.health == CompassHealth.good ? 40 : 180,
+    );
+    if (fix == null) return;
+    headingFixes.set(fix, now);
+    _lostOrFound();
+  }
+
+  /// Something the sky could put the compass right with, up now: the Moon
+  /// or a bright planet, not too low or high.
+  String? _alignHelp(DateTime utc) {
+    for (final t in widget.things) {
+      if (t.id != 'moon' && (t.kind != 'Planet' || t.mag > alignMaxMag)) continue;
+      final h = t.position(utc);
+      if (h.altitudeDeg >= 10 && h.altitudeDeg <= 65) return t.id == 'moon' ? 'the Moon' : t.name;
+    }
+    return null;
   }
 
   @override
   void dispose() {
+    _foundTimer?.cancel();
+    _compass?.dispose();
     _sub?.cancel();
     unawaited(keepScreenAwake(false));
     super.dispose();
@@ -296,10 +404,13 @@ class _SkyCameraState extends ConsumerState<SkyCameraScreen> with SingleTickerPr
         ),
     ];
     final camera = r == null ? null : cameraDirection(r, declinationDeg: _declination);
+    // Lost: the compass is wrong and the sky hasn't put it right yet. Pip
+    // doesn't lead and nothing in the middle is named (or caught) by it.
+    final lost = _pipLost;
     // Whatever sits nearest the middle of the view, if anything's close: a
     // pass going over now first, then the Moon, planets and showpieces.
     _Centred? centred;
-    if (camera != null) {
+    if (camera != null && !lost) {
       // The same reach as Pip's lock below, so "That's Saturn" and Pip
       // landing on it happen together.
       double best = _lockDeg;
@@ -344,7 +455,7 @@ class _SkyCameraState extends ConsumerState<SkyCameraScreen> with SingleTickerPr
     for (final m in mapped) {
       guides[m.thing.id] = (name: m.mark.label == 'Moon' ? 'the Moon' : m.mark.label, d: m.mark.d);
     }
-    final aim = widget.time != null ? null : guideTarget(candidates, chosen: _guideId);
+    final aim = widget.time != null || lost ? null : guideTarget(candidates, chosen: _guideId);
     final target = aim == null ? null : guides[aim.id];
     // The Pro camera (LookUp+) on whatever Pip is leading you to.
     ShotTarget? proTarget;
@@ -405,6 +516,7 @@ class _SkyCameraState extends ConsumerState<SkyCameraScreen> with SingleTickerPr
                 child: CameraBackdrop(
                   key: _camera,
                   onHeight: (h) => _previewHeight = h,
+                  onFrame: widget.time == null ? _onFrame : null,
                   onError: (msg) {
                     if (!mounted) return;
                     setState(() => _cameraOn = false);
@@ -419,8 +531,12 @@ class _SkyCameraState extends ConsumerState<SkyCameraScreen> with SingleTickerPr
                     final labels = Theme.of(context).textTheme.labelSmall ?? const TextStyle();
                     final height = _previewHeight ?? c.maxHeight;
                     _still = () => overlay(live: false, height: height, labelStyle: labels);
-                    return CustomPaint(
-                      painter: overlay(height: height, labelStyle: labels),
+                    // Gone while Pip is lost: it may be drawn on the wrong
+                    // side of the sky, and that's the one thing not to show.
+                    return AnimatedOpacity(
+                      opacity: lost ? 0 : 1,
+                      duration: const Duration(milliseconds: 400),
+                      child: CustomPaint(painter: overlay(height: height, labelStyle: labels)),
                     );
                   },
                 ),
@@ -447,6 +563,10 @@ class _SkyCameraState extends ConsumerState<SkyCameraScreen> with SingleTickerPr
                   launchFrom: home,
                 ),
               ),
+            // Lost: Pip loops a figure-8 in the middle, the way to put the
+            // compass right, while the words below say so.
+            if (lost && camera != null && !_leaving)
+              const Center(child: IgnorePointer(child: PipLoops(key: Key('pip-lost')))),
             // On it: tap Pip itself (where it sits, on the thing) to catch it.
             if (g != null && g.onTarget && !_leaving)
               Positioned(
@@ -483,12 +603,9 @@ class _SkyCameraState extends ConsumerState<SkyCameraScreen> with SingleTickerPr
                         ),
                       ),
                       if (_hint)
-                        const ScanHint(
-                          'Cloud or a roof in the way? Everything is still drawn where it is. '
-                          'Wave the phone in a figure-8 if it drifts.',
-                        ),
+                        const ScanHint('Cloud or a roof in the way? Everything is still drawn where it is.'),
                       const Spacer(),
-                      if (others && camera != null && widget.time == null)
+                      if (others && camera != null && widget.time == null && !lost)
                         TextButton.icon(
                           key: const Key('find-something-else'),
                           onPressed: () => setState(() => _guideId = nextGuideTarget(candidates, aim?.id)?.id),
@@ -517,6 +634,13 @@ class _SkyCameraState extends ConsumerState<SkyCameraScreen> with SingleTickerPr
                             ? (_error != null
                                   ? 'No motion sensor here, so this view can\'t follow the phone.'
                                   : 'Hold your phone up to the sky')
+                            : lost
+                            ? switch (_alignHelp(utc)) {
+                                final help? => 'Pip\'s lost north. Wave your phone in a figure-8 like Pip, or point it at $help.',
+                                null => 'Pip\'s lost north. Wave your phone in a figure-8, like Pip.',
+                              }
+                            : _foundAgain && centred == null
+                            ? 'Pip knows the way again.'
                             : centred != null
                             ? 'That\'s ${centred.name}. Tap Pip to catch it!'
                             : g != null
