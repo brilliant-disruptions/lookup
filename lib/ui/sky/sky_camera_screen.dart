@@ -435,7 +435,24 @@ class _SkyCameraState extends ConsumerState<SkyCameraScreen> with SingleTickerPr
     // the brightest planet, else the Moon...), where it is, and which way to
     // turn. Pip flies out to it; you bring it to the middle.
     final guides = <String, ({String name, SkyDir d})>{};
+    // Nothing going over now: the soonest pass still to come, where it will
+    // appear, so they're facing the right way when it does.
+    final anyLive = widget.tracks.any((tr) => tr.at(utc) != null);
+    final coming = anyLive
+        ? null
+        : (widget.tracks.where((tr) => tr.event.start.isAfter(utc)).toList()
+              ..sort((a, b) => a.event.start.compareTo(b.event.start)))
+            .firstOrNull;
+    final comingAt = coming?.appears();
+    if (coming != null && comingAt != null) {
+      guides['next:${coming.event.id}'] = (
+        name: 'where ${eventTitle(coming.event)} appears at ${fmtTime(comingAt.t)}',
+        d: SkyDir(comingAt.h.azimuthDeg, comingAt.h.altitudeDeg),
+      );
+    }
     final candidates = <GuideCandidate>[
+      if (coming != null && comingAt != null)
+        GuideCandidate(id: 'next:${coming.event.id}', kind: 'next', mag: -3, altitudeDeg: comingAt.h.altitudeDeg),
       for (final tr in widget.tracks)
         if (tr.at(utc) case final h?)
           GuideCandidate(id: tr.event.id, kind: 'pass', mag: -3, altitudeDeg: h.altitudeDeg, live: true),

@@ -1,6 +1,8 @@
 /// What Pip leads you to in the sky camera. Unless you pick, Pip goes to
 /// the thing most worth finding: something going over right now first, then
-/// the brightest planet, then the Moon, then the rest, brightest first.
+/// where the next pass will appear (so you're facing the right way when it
+/// comes), then the brightest planet, then the Moon, then the rest,
+/// brightest first.
 /// Anything barely above the horizon is skipped. "Find something else"
 /// steps through the same order.
 library;
@@ -9,7 +11,8 @@ class GuideCandidate {
   const GuideCandidate({required this.id, required this.kind, required this.mag, required this.altitudeDeg, this.live = false});
   final String id;
 
-  /// 'pass', 'planet', 'moon' or anything else.
+  /// 'pass', 'next' (where a coming pass will appear), 'planet', 'moon' or
+  /// anything else.
   final String kind;
   final double mag, altitudeDeg;
 
@@ -25,9 +28,10 @@ List<GuideCandidate> guideOrder(Iterable<GuideCandidate> all) {
   int rank(GuideCandidate c) => c.live
       ? 0
       : switch (c.kind) {
-          'planet' => 1,
-          'moon' => 2,
-          _ => 3,
+          'next' => 1,
+          'planet' => 2,
+          'moon' => 3,
+          _ => 4,
         };
   return [
     for (final c in all)

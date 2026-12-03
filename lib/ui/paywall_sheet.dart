@@ -282,9 +282,22 @@ class _PaywallState extends ConsumerState<PaywallSheet> {
       child: Starfield(
         density: 0.00012,
         maxOpacity: 0.45,
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Flexible(child: proof),
-          buy,
+        child: Stack(children: [
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            Flexible(child: proof),
+            buy,
+          ]),
+          // Always a way out, without having to know the sheet drags down.
+          Positioned(
+            top: 0,
+            right: 4,
+            child: IconButton(
+              key: const Key('paywall-close'),
+              tooltip: 'Close',
+              icon: const Icon(Icons.close_rounded),
+              onPressed: () => Navigator.of(context).maybePop(),
+            ),
+          ),
         ]),
       ),
     );

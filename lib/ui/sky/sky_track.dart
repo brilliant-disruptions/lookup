@@ -27,6 +27,16 @@ class SkyTrack {
   /// "ISS flyover 4:42 AM".
   String get label => '${eventTitle(event)} ${fmtTime(event.start)}';
 
+  /// Where it first shows clear of the trees ([minAltitudeDeg] up), else
+  /// its highest point: where to wait for it.
+  ({DateTime t, Horizontal h})? appears({double minAltitudeDeg = 10}) {
+    if (points.isEmpty) return null;
+    for (final p in points) {
+      if (p.h.altitudeDeg >= minAltitudeDeg) return p;
+    }
+    return points.reduce((a, b) => b.h.altitudeDeg > a.h.altitudeDeg ? b : a);
+  }
+
   /// Where it is at [now], between samples; null outside the pass.
   Horizontal? at(DateTime now) {
     final u = now.toUtc();
