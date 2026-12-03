@@ -19,6 +19,12 @@ void main() {
     expect(guideTarget([moon, saturn, iss])!.id, 'iss:1');
   });
 
+  test('with nothing over now, Pip waits where the next pass will appear', () {
+    const coming = GuideCandidate(id: 'iss:2', kind: 'next', mag: -3, altitudeDeg: 10);
+    expect(guideTarget([moon, saturn, jupiter, coming])!.id, 'iss:2');
+    expect(guideTarget([moon, iss, coming])!.id, 'iss:1', reason: 'one going over now comes first');
+  });
+
   test('never leads you to something in the trees', () {
     expect(guideTarget([lowVenus, m45])!.id, 'show:m45');
     expect(guideTarget([lowVenus]), isNull);
