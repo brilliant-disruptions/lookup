@@ -249,7 +249,9 @@ class _CloudPainter extends CustomPainter {
       canvas.drawCircle(c, p.r * (1 + out * 0.3), Paint()..color = Color.lerp(_base, _lit, t)!..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
     }
     final rub = Paint()
-      ..blendMode = BlendMode.clear
+      // dstOut, not clear: Impeller clears a blurred stroke's whole bounds.
+      ..blendMode = BlendMode.dstOut
+      ..color = Colors.black
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
