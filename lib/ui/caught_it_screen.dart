@@ -16,6 +16,7 @@ import '../state/providers.dart';
 import '../state/sky_state.dart';
 import 'format.dart';
 import 'badges/badge_board.dart';
+import 'badges/patch.dart';
 import 'kit/kit.dart';
 import 'review_prompt.dart';
 import 'share_card.dart';
@@ -172,7 +173,7 @@ class CaughtItScreen extends ConsumerWidget {
                             if (m.completesStarter) ...[const SizedBox(height: 14), _StarterDone(animate: animate)],
                             for (final (i, b) in m.newBadges.indexed) ...[
                               const SizedBox(height: 14),
-                              _BadgeUnlocked(badge: b, index: i, animate: animate),
+                              b.secret ? _SecretFound(badge: b, animate: animate) : _BadgeUnlocked(badge: b, index: i, animate: animate),
                             ],
                             if (m.next != null) ...[
                               const SizedBox(height: 14),
@@ -371,6 +372,83 @@ class _StarterDone extends StatelessWidget {
       ),
     );
     return animate ? Rise(index: 3, child: card) : card;
+  }
+}
+
+/// A secret patch arrives under cloud with its riddle; rubbing the clouds
+/// away (or a tap) parts them and the patch spins in. It's already earned
+/// and saved: this is only the unwrapping.
+class _SecretFound extends StatefulWidget {
+  const _SecretFound({required this.badge, required this.animate});
+  final Badge badge;
+  final bool animate;
+  @override
+  State<_SecretFound> createState() => _SecretFoundState();
+}
+
+class _SecretFoundState extends State<_SecretFound> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final b = widget.badge;
+    final card = GlassCard(
+      key: const Key('secret-found'),
+      tint: LookUpColors.gold,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+      child: Column(
+        children: [
+          Text(
+            _open ? 'Secret patch' : 'You found something secret',
+            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: LookUpColors.gold),
+          ),
+          const SizedBox(height: 12),
+          CloudWipe(
+            key: Key('secret-clouds-${b.id}'),
+            size: 132,
+            semanticLabel: 'Clear the clouds to see your secret patch',
+            onRevealed: () => setState(() => _open = true),
+            // Bits of it show through as they rub; it hops when the clouds part.
+            child: _open
+                ? TweenAnimationBuilder<double>(
+                    key: Key('unlocked-${b.id}'),
+                    tween: Tween(begin: widget.animate ? 0.82 : 1, end: 1),
+                    duration: const Duration(milliseconds: 900),
+                    curve: Curves.elasticOut,
+                    builder: (_, v, child) => Transform.scale(scale: v, child: child),
+                    child: BadgePatch.of(b, size: 120),
+                  )
+                : BadgePatch.of(b, size: 120),
+          ),
+          const SizedBox(height: 12),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 450),
+            // The riddle goes before the name comes, so they never overlap.
+            switchInCurve: const Interval(0.5, 1),
+            switchOutCurve: const Interval(0.5, 1),
+            child: _open
+                ? Column(
+                    key: const Key('secret-open'),
+                    children: [
+                      Text(b.fullTitle, textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 2),
+                      Text(b.description, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: LookUpColors.grey, height: 1.3)),
+                    ],
+                  )
+                : Column(
+                    key: const Key('secret-shut'),
+                    children: [
+                      if (b.riddle case final r?)
+                        Text(r, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, height: 1.35)),
+                      const SizedBox(height: 4),
+                      const Text('Rub the clouds away', style: TextStyle(fontSize: 12.5, color: LookUpColors.greyDim)),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+    return widget.animate ? Rise(index: 3, child: card) : card;
   }
 }
 

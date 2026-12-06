@@ -84,7 +84,10 @@ class _PatchTile extends StatelessWidget {
         key: Key('patch-${b.id}'),
         onTap: onTap,
         child: Column(children: [
-          LayoutBuilder(builder: (context, box) => BadgePatch.of(b, size: box.maxWidth.clamp(0, 92).toDouble())),
+          LayoutBuilder(builder: (context, box) {
+            final patch = BadgePatch.of(b, size: box.maxWidth.clamp(0, 92).toDouble());
+            return b.earned ? TiltShine(child: patch) : patch;
+          }),
           const SizedBox(height: 6),
           Text(
             b.hidden ? '???' : b.title,
@@ -162,7 +165,8 @@ class BadgeSheet extends ConsumerWidget {
         key: Key('badge-sheet-${b.id}'),
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Center(child: BadgePatch.of(b, size: 132)),
+          // Earned ones can be held and tipped to the light.
+          Center(child: b.earned ? TiltShine(child: BadgePatch.of(b, size: 132)) : BadgePatch.of(b, size: 132)),
           const SizedBox(height: 12),
           Text(b.hidden ? 'A secret patch' : b.fullTitle, textAlign: TextAlign.center, style: display(24, weight: FontWeight.w700)),
           const SizedBox(height: 6),

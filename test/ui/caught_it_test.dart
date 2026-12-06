@@ -54,13 +54,15 @@ class _FakePlus implements PlusService {
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
-Future<void> _mount(WidgetTester t, {required bool isPlus, bool pinnable = false, int earlier = 0}) async {
+Future<void> _mount(WidgetTester t, {required bool isPlus, bool pinnable = false, int earlier = 0, bool twoTonight = false}) async {
   t.view.physicalSize = const Size(1179, 4000);
   t.view.devicePixelRatio = 3;
   addTearDown(t.view.reset);
   final log = SkyLog.from([
     for (var i = 0; i < earlier; i++)
       Sighting(eventId: 'iss:old$i', seen: true, at: _now.subtract(Duration(days: i + 1)), type: SkyEventType.iss),
+    // A different thing a minute before: the Double night secret.
+    if (twoTonight) Sighting(eventId: 'iss:earlier', seen: true, at: _now.subtract(const Duration(minutes: 1)), type: SkyEventType.iss),
     Sighting(eventId: _seen.id, seen: true, at: _now, type: SkyEventType.iss),
   ]);
   await t.pumpWidget(
@@ -119,5 +121,23 @@ void main() {
     expect(find.text('Keep the next one in view'), findsNothing);
     await _mount(t, isPlus: true, pinnable: false);
     expect(find.text('Keep the next one in view'), findsNothing);
+  });
+
+  testWidgets('a secret patch comes under cloud with its riddle, and a tap parts the clouds', (t) async {
+    await _mount(t, isPlus: true, twoTonight: true);
+    final card = find.byKey(const Key('secret-found'));
+    expect(card, findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('Two things, one night.')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('Double night')), findsNothing, reason: 'the name waits under the clouds');
+    expect(find.byKey(const Key('unlocked-double-night')), findsNothing);
+
+    await t.ensureVisible(find.byKey(const Key('secret-clouds-double-night')));
+    await t.pump();
+    await t.tap(find.byKey(const Key('secret-clouds-double-night')));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byKey(const Key('unlocked-double-night')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('Double night')), findsOneWidget);
+    expect(find.text('Rub the clouds away'), findsNothing);
   });
 }

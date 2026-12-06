@@ -1,6 +1,7 @@
 /// LookUp's UI kit: surfaces, controls, navigation and motion.
 library;
 
+export 'cloud_wipe.dart';
 export 'controls.dart';
 export 'event_style.dart';
 export 'firefly_mark.dart';
@@ -14,3 +15,4 @@ export 'scan_chrome.dart';
 export 'spotlight.dart';
 export 'starfield.dart';
 export 'surfaces.dart';
+export 'tilt_shine.dart';

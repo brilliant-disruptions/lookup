@@ -11,6 +11,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -33,7 +34,17 @@ class OfferSky extends StatefulWidget {
     required this.lit,
     this.last,
     this.place,
+    this.pip = true,
+    this.settleAfter,
   });
+
+  /// Pip flying to what came on (the onboarding offer); the paywall's hero
+  /// is just the sky.
+  final bool pip;
+
+  /// Stop moving once everything has come on and this long has passed, so
+  /// a sheet that stays open isn't redrawing forever. Null: never stops.
+  final Duration? settleAfter;
 
   final SkyCatalog catalog;
   final double lat, lon;
@@ -64,24 +75,37 @@ class _OfferSkyState extends State<OfferSky> with SingleTickerProviderStateMixin
   @override
   void initState() {
     super.initState();
-    _ticker = createTicker((e) {
-      final dt = (e - _prev).inMicroseconds / 1e6;
-      _prev = e;
-      setState(() {
-        _elapsed = e;
-        for (final l in OfferLight.values) {
-          final to = widget.lit.contains(l) ? 1.0 : 0.0;
-          _k[l] = _k[l]! + (to - _k[l]!) * math.min(1, dt * 2.6);
-        }
-      });
-    })
-      ..start();
+    _ticker = createTicker(_tick)..start();
+  }
+
+  /// Where the clock had got to when the ticker last stopped.
+  Duration _base = Duration.zero;
+
+  void _tick(Duration raw) {
+    final e = _base + raw;
+    final dt = (e - _prev).inMicroseconds / 1e6;
+    _prev = e;
+    var settled = true;
+    setState(() {
+      _elapsed = e;
+      for (final l in OfferLight.values) {
+        final to = widget.lit.contains(l) ? 1.0 : 0.0;
+        _k[l] = _k[l]! + (to - _k[l]!) * math.min(1, dt * 2.6);
+        if ((to - _k[l]!).abs() > 0.01) settled = false;
+      }
+    });
+    final after = widget.settleAfter;
+    if (after != null && settled && raw >= after) {
+      _base = e;
+      _ticker.stop();
+    }
   }
 
   @override
   void didUpdateWidget(OfferSky old) {
     super.didUpdateWidget(old);
     if (widget.last != null && widget.last != old.last && widget.lit.contains(widget.last)) _pokes++;
+    if (!_ticker.isActive && !setEquals(widget.lit, old.lit)) _ticker.start();
     if (widget.lat != old.lat || widget.lon != old.lon || widget.at != old.at || widget.catalog != old.catalog) _stars = null;
   }
 
@@ -122,6 +146,7 @@ class _OfferSkyState extends State<OfferSky> with SingleTickerProviderStateMixin
               ),
             ),
           ),
+          if (widget.pip)
           AnimatedPositioned(
             duration: still ? Duration.zero : const Duration(milliseconds: 750),
             curve: Curves.easeInOutCubic,

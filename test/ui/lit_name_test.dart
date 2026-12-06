@@ -87,4 +87,23 @@ void main() {
     // Nothing in the way: beneath, as before.
     expect(litNameRect(stars, name, sky).top, 218);
   });
+
+  test('a star name never sits under a height label: beneath, else above, else left off', () {
+    const size = Size(50, 12);
+    const star = Offset(300, 200);
+    // A height label just under the star (like "High" under Betelgeuse).
+    final high = Rect.fromLTWH(290, 205, 40, 16);
+    final taken = [high];
+    final at = placeStarName(star, size, taken)!;
+    expect(at, star - const Offset(0, 12));
+    expect(Rect.fromCenter(center: at, width: size.width, height: size.height).overlaps(high), isFalse);
+    expect(taken, hasLength(2), reason: 'its spot is taken for the next name');
+
+    // Labels both under and over it: no name rather than one on top.
+    final over = Rect.fromLTWH(290, 180, 40, 16);
+    expect(placeStarName(star, size, [high, over]), isNull);
+
+    // Nothing in the way: just beneath, as before.
+    expect(placeStarName(star, size, []), star + const Offset(0, 12));
+  });
 }
