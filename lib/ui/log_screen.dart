@@ -14,7 +14,9 @@ import 'kit/kit.dart';
 import 'settings_screen.dart';
 import 'starter_card.dart';
 import '../domain/log/checklist.dart';
-import 'sky/sky_thing.dart' show glyphForId;
+import '../domain/log/log_order.dart';
+import '../state/sky_state.dart';
+import 'sky/sky_thing.dart';
 import 'theme.dart';
 import 'year_card.dart';
 
@@ -34,6 +36,16 @@ class _LogScreenState extends ConsumerState<LogScreen> {
   /// How many catches are on screen; "Show more" adds a page. Every catch
   /// is kept, so every catch can be reached.
   int _shown = 50;
+
+  /// Seen opens on the newest few pictures; "See all" shows every catch.
+  bool _allCatches = false;
+
+  /// "Still to catch" opens on its soonest few; the rest wait to be asked for.
+  bool _allToCatch = false;
+
+  /// How many pictures and how many kinds still to catch show before the
+  /// fold: two rows of three pictures, one row of four kinds.
+  static const _firstPictures = 6, _firstToCatch = 4;
 
   @override
   Widget build(BuildContext context) {
@@ -99,23 +111,7 @@ class _LogScreenState extends ConsumerState<LogScreen> {
                 onSelect: (i) => setState(() => _tab = i),
               ),
               const SizedBox(height: 12),
-              if (_tab == 0) ..._checklist(context, ref, l),
-              if (_tab == 0 && l.seen.isNotEmpty)
-                _CatchWall(
-                  catches: l.seen.take(_shown).toList(),
-                  onOpen: (s) => _showSighting(context, ref, s),
-                )
-              else if (_tab == 1)
-                BadgeBoard(log: l),
-              if (_tab == 0 && l.seen.length > _shown)
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: TextButton(
-                    key: const Key('log-more'),
-                    onPressed: () => setState(() => _shown += 50),
-                    child: Text('Show ${(l.seen.length - _shown).clamp(0, 50)} more'),
-                  ),
-                ),
+              if (_tab == 0) ..._seen(context, ref, l) else BadgeBoard(log: l),
             ],
           ),
         ),
@@ -123,43 +119,129 @@ class _LogScreenState extends ConsumerState<LogScreen> {
     );
   }
 
-  /// Every kind of sight, greyed until it's caught: a list to work through.
-  List<Widget> _checklist(BuildContext context, WidgetRef ref, SkyLog l) {
+  /// The Seen tab: their pictures first (newest few, then all on asking),
+  /// then the kinds of sight they've caught, then what's still to catch,
+  /// soonest first, with the rest folded away.
+  List<Widget> _seen(BuildContext context, WidgetRef ref, SkyLog l) {
     final items = skyChecklist(l.seen);
-    final got = items.where((i) => i.seen).length;
+    final now = DateTime.now();
+    final chances = _chances(ref, items, now);
+    final g = checklistGroups(items, chances);
+    final pictures = _allCatches ? l.seen.take(_shown).toList() : l.seen.take(_firstPictures).toList();
+    final toCatch = _allToCatch ? g.toCatch : g.toCatch.take(_firstToCatch).toList();
     return [
+      if (l.seen.isNotEmpty) ...[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 0, 6),
+          child: Row(children: [
+            const Expanded(child: Kicker('Your catches', color: LookUpColors.blue)),
+            if (l.seen.length > _firstPictures)
+              TextButton(
+                key: const Key('log-all-catches'),
+                onPressed: () => setState(() => _allCatches = !_allCatches),
+                child: Text(_allCatches ? 'Show fewer' : 'See all ${l.seen.length}'),
+              ),
+          ]),
+        ),
+        if (_allCatches)
+          _CatchWall(catches: pictures, onOpen: (s) => _showSighting(context, ref, s))
+        else
+          GridView.count(
+            key: const Key('catch-wall'),
+            crossAxisCount: 3,
+            shrinkWrap: true,
+            padding: EdgeInsets.zero,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 6,
+            crossAxisSpacing: 6,
+            children: [for (final s in pictures) _CatchTile(s: s, onTap: () => _showSighting(context, ref, s))],
+          ),
+        if (_allCatches && l.seen.length > _shown)
+          TextButton(
+            key: const Key('log-more'),
+            onPressed: () => setState(() => _shown += 50),
+            child: Text('Show ${(l.seen.length - _shown).clamp(0, 50)} more'),
+          ),
+        const SizedBox(height: 22),
+      ],
       Padding(
         padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-        child: Kicker('$got of ${items.length} kinds of sight', color: LookUpColors.blue),
+        child: Kicker('${g.caught.length} of ${items.length} kinds of sight', color: LookUpColors.blue),
       ),
-      GroupedList(key: const Key('sky-checklist'), indent: 64, children: [
-        for (final i in items)
-          Opacity(
-            key: Key('checklist-${i.key}'),
-            opacity: i.seen ? 1 : 0.6,
-            child: ListRow(
-              leading: i.type != null
-                  ? EventGlyph.forType(i.type, dim: !i.seen)
-                  : glyphForId(i.skyId!, dim: !i.seen),
-              title: i.name,
-              titleColor: i.seen ? LookUpColors.white : LookUpColors.grey,
-              subtitle: !i.seen
-                  ? 'Not yet'
-                  : i.count == 1
-                      ? 'Caught ${fmtDay(i.latest!.eventTime ?? i.latest!.at)}'
-                      : 'Caught ${i.count} times · last ${fmtDay(i.latest!.eventTime ?? i.latest!.at)}',
-              subtitleLines: 1,
-              trailing: i.seen ? const Icon(Icons.check_circle_rounded, color: LookUpColors.good, size: 20) : null,
-              onTap: i.seen ? () => _showSighting(context, ref, i.latest!) : null,
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(3),
+          child: LinearProgressIndicator(
+            value: items.isEmpty ? 0 : g.caught.length / items.length,
+            minHeight: 6,
+            backgroundColor: LookUpColors.line,
+            color: LookUpColors.good,
+          ),
+        ),
+      ),
+      if (g.caught.isNotEmpty)
+        _KindGrid(
+          key: const Key('kinds-caught'),
+          children: [
+            for (final i in g.caught)
+              _KindTile(item: i, line: i.count > 1 ? '×${i.count}' : null, onTap: () => _showSighting(context, ref, i.latest!)),
+          ],
+        ),
+      if (g.toCatch.isNotEmpty) ...[
+        const Padding(
+          padding: EdgeInsets.fromLTRB(4, 18, 4, 8),
+          child: Kicker('Still to catch'),
+        ),
+        _KindGrid(
+          key: const Key('kinds-to-catch'),
+          children: [for (final i in toCatch) _KindTile(item: i, line: _chanceWords(chances[i.key], now))],
+        ),
+        if (g.toCatch.length > _firstToCatch)
+          Center(
+            child: TextButton(
+              key: const Key('log-all-to-catch'),
+              onPressed: () => setState(() => _allToCatch = !_allToCatch),
+              child: Text(_allToCatch ? 'Show fewer' : 'Show the other ${g.toCatch.length - _firstToCatch}'),
             ),
           ),
-      ]),
-      if (l.seen.isNotEmpty)
-        const Padding(
-          padding: EdgeInsets.fromLTRB(4, 22, 4, 8),
-          child: Kicker('Every catch'),
-        ),
+      ],
     ];
+  }
+
+  /// When each kind still to catch can next be seen: an event's peak for
+  /// event kinds, now for things on tonight's map you can see tonight.
+  Map<String, DateTime> _chances(WidgetRef ref, List<ChecklistItem> items, DateTime now) {
+    final events = ref.watch(homeProvider).value?.events ?? const <SkyEvent>[];
+    final out = <String, DateTime>{
+      for (final i in items)
+        if (!i.seen)
+          if (kindChance(i, events, now) case final e?) i.key: e.peak,
+    };
+    final t = ref.watch(tonightSkyProvider).value;
+    final settings = ref.watch(settingsProvider).value;
+    final catalog = ref.watch(skyCatalogProvider).value;
+    final (lat, lon) = (settings?.latitude, settings?.longitude);
+    if (t == null || lat == null || lon == null) return out;
+    final up = <String>{
+      if (SkyThing.moon(t.moon, lat, lon).seeable) 'moon',
+      for (final p in t.planets)
+        if (SkyThing.planet(p, lat, lon) case final x when x.seeable) x.id,
+      if (catalog != null && t.constellations.any((c) => SkyThing.constellation(c, lat, lon, catalog).seeable)) 'constellation',
+      if (t.showpieces.any((s) => SkyThing.showpiece(s, lat, lon).seeable)) 'showpiece',
+    };
+    for (final i in items) {
+      if (!i.seen && up.contains(i.key)) out[i.key] = now.toUtc();
+    }
+    return out;
+  }
+
+  /// "Tonight" for something up now or later today, else its day.
+  static String? _chanceWords(DateTime? at, DateTime now) {
+    if (at == null) return null;
+    final l = at.toLocal();
+    final today = DateTime(now.year, now.month, now.day);
+    return DateTime(l.year, l.month, l.day) == today && (l.hour >= 17 || !at.isAfter(now.toUtc())) ? 'Tonight' : fmtDay(at);
   }
 
   List<Widget> _yearCard(BuildContext context, WidgetRef ref) {
@@ -217,6 +299,90 @@ class _LogScreenState extends ConsumerState<LogScreen> {
         SkyEventType.nova => 'Nova',
         null => 'Sky event',
       };
+}
+
+/// A kind's name on a small tile: no "The" or "A", and a shorter way of
+/// saying the long ones, so a single word never breaks across lines.
+String _shortName(ChecklistItem i) => switch (i.key) {
+      'constellation' => 'Star pattern',
+      'issTransit' => 'Station transit',
+      'occultation' => 'Moon covers a star',
+      'satellitePass' => 'Satellite',
+      'planetPairing' => 'Planet pair',
+      _ => switch (i.name.replaceFirst(RegExp(r'^(The|A|An) '), '')) {
+          '' => i.name,
+          final n => n[0].toUpperCase() + n.substring(1),
+        },
+    };
+
+/// Kinds of sight as tiles, four to a row.
+class _KindGrid extends StatelessWidget {
+  const _KindGrid({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => GridView.count(
+        crossAxisCount: 4,
+        shrinkWrap: true,
+        padding: EdgeInsets.zero,
+        physics: const NeverScrollableScrollPhysics(),
+        mainAxisSpacing: 8,
+        crossAxisSpacing: 8,
+        // Room for two lines of name and a line under it, larger text too.
+        childAspectRatio: 0.72 / (1 + (MediaQuery.textScalerOf(context).scale(1) - 1).clamp(0.0, 0.6)),
+        children: children,
+      );
+}
+
+/// One kind of sight: its mark and name, bright with a count once caught
+/// (a tap opens the latest catch), faded with its next chance until then.
+class _KindTile extends StatelessWidget {
+  const _KindTile({required this.item, this.line, this.onTap});
+  final ChecklistItem item;
+  final String? line;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final i = item;
+    final glyph = i.type != null ? EventGlyph.forType(i.type, dim: !i.seen) : glyphForId(i.skyId!, dim: !i.seen);
+    final tile = Container(
+      padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
+      decoration: BoxDecoration(
+        color: LookUpColors.panel.withValues(alpha: i.seen ? 0.9 : 0.5),
+        borderRadius: BorderRadius.circular(Radii.md),
+        border: Border.all(color: LookUpColors.line),
+      ),
+      child: Column(children: [
+        glyph,
+        const SizedBox(height: 6),
+        Text(
+          _shortName(i),
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, height: 1.2, color: i.seen ? LookUpColors.white : LookUpColors.grey),
+        ),
+        if (line != null)
+          Text(line!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: i.seen ? LookUpColors.good : LookUpColors.greyDim)),
+      ]),
+    );
+    return Semantics(
+      button: onTap != null,
+      label: i.seen
+          ? '${i.name}, caught${i.count > 1 ? ' ${i.count} times' : ''}'
+          : '${i.name}, not caught yet${line == null ? '' : '. Next chance: $line'}',
+      excludeSemantics: true,
+      child: Opacity(
+        key: Key('checklist-${i.key}'),
+        opacity: i.seen ? 1 : 0.7,
+        child: onTap == null ? tile : Pressable(onTap: onTap, child: tile),
+      ),
+    );
+  }
 }
 
 /// Every catch as a wall of their own pictures, a month to a group, newest

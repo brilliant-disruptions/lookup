@@ -1,5 +1,6 @@
-/// The Log's patch board: this season's patches (with their best night),
-/// then every patch. A tap opens the patch: how to earn it, how close you
+/// The Log's patch board: the patches you've sewn on first, then this
+/// season's (with their best night), then "Up next" (a real chance soonest,
+/// or the furthest along), and the rest folded under one row, secrets last. A tap opens the patch: how to earn it, how close you
 /// are, and the next real chance over you. Nothing here sends a thing.
 library;
 
@@ -7,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' hide Badge;
 
+import '../../domain/log/log_order.dart';
 import '../../domain/log/next_chance.dart';
 import '../../domain/log/sky_log.dart';
 import '../../domain/models/sky_event.dart';
@@ -16,16 +18,35 @@ import '../kit/kit.dart';
 import '../theme.dart';
 import 'patch.dart';
 
-class BadgeBoard extends ConsumerWidget {
+class BadgeBoard extends ConsumerStatefulWidget {
   const BadgeBoard({super.key, required this.log});
   final SkyLog log;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<BadgeBoard> createState() => _BadgeBoardState();
+}
+
+class _BadgeBoardState extends ConsumerState<BadgeBoard> {
+  /// The rest of the locked patches, folded until asked for.
+  bool _all = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final log = widget.log;
     final events = ref.watch(homeProvider).value?.events ?? const <SkyEvent>[];
     final now = DateTime.now();
     final season = log.comingSeason(events, now);
+    final g = badgeGroups(log.badges, events, now, skip: {for (final b in season) b.id});
+    final secrets = g.rest.where((b) => b.hidden).length;
+    final more = g.rest.length - secrets;
+    Widget grid(List<Badge> bs, Key key) => _PatchGrid(key: key, badges: bs, events: events, now: now);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (g.sewnOn.isNotEmpty) ...[
+        Kicker('Sewn on · ${g.sewnOn.length}', color: LookUpColors.gold),
+        const SizedBox(height: 10),
+        grid(g.sewnOn, const Key('patches-sewn-on')),
+        const SizedBox(height: 8),
+      ],
       if (season.isNotEmpty) ...[
         const Kicker('This season', color: LookUpColors.cyan),
         const SizedBox(height: 8),
@@ -35,10 +56,42 @@ class BadgeBoard extends ConsumerWidget {
             child: _SeasonRow(b: b, now: now, onTap: () => showBadgeSheet(context, b)),
           ),
         const SizedBox(height: 10),
-        const Kicker('Your patches', color: LookUpColors.gold),
-        const SizedBox(height: 8),
       ],
-      GridView.count(
+      if (g.upNext.isNotEmpty) ...[
+        const Kicker('Up next', color: LookUpColors.blue),
+        const SizedBox(height: 10),
+        grid(g.upNext, const Key('patches-up-next')),
+        const SizedBox(height: 4),
+      ],
+      if (g.rest.isNotEmpty)
+        if (_all) ...[
+          const SizedBox(height: 4),
+          const Kicker('Still to earn'),
+          const SizedBox(height: 10),
+          grid(g.rest, const Key('patches-rest')),
+        ] else
+          Center(
+            child: TextButton(
+              key: const Key('patches-show-rest'),
+              onPressed: () => setState(() => _all = true),
+              child: Text([
+                if (more > 0) '$more more to earn',
+                if (secrets > 0) '$secrets secret${secrets == 1 ? '' : 's'}',
+              ].join(', ')),
+            ),
+          ),
+    ]);
+  }
+}
+
+class _PatchGrid extends StatelessWidget {
+  const _PatchGrid({super.key, required this.badges, required this.events, required this.now});
+  final List<Badge> badges;
+  final List<SkyEvent> events;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) => GridView.count(
         crossAxisCount: 3,
         shrinkWrap: true,
         padding: EdgeInsets.zero,
@@ -49,12 +102,10 @@ class BadgeBoard extends ConsumerWidget {
         // progress line still fit under the patch.
         childAspectRatio: 0.74 / (1 + (MediaQuery.textScalerOf(context).scale(1) - 1).clamp(0.0, 0.6) * 0.75),
         children: [
-          for (final (i, b) in log.badges.indexed)
+          for (final (i, b) in badges.indexed)
             Rise(index: i, child: _PatchTile(b: b, next: nextChance(b, events, now), onTap: () => showBadgeSheet(context, b))),
         ],
-      ),
-    ]);
-  }
+      );
 }
 
 /// "3 of 5", "Gold", "Next: Tue", or what kind of secret.

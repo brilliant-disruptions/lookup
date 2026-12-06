@@ -69,8 +69,33 @@ void main() {
     }
   }
 
+  Future<void> unfold(WidgetTester t) async {
+    await t.ensureVisible(find.byKey(const Key('patches-show-rest')));
+    await t.tap(find.byKey(const Key('patches-show-rest')));
+    // The unfolded patches rise in one after another.
+    for (var i = 0; i < 12; i++) {
+      await t.pump(const Duration(milliseconds: 200));
+    }
+  }
+
+  testWidgets('earned patches first, then the ones with a chance coming; the rest and the secrets fold away', (t) async {
+    await board(t);
+    Finder inGroup(String group, String id) =>
+        find.descendant(of: find.byKey(Key('patches-$group')), matching: find.byKey(Key('patch-$id')));
+    expect(inGroup('sewn-on', 'station-spotter'), findsOneWidget);
+    expect(inGroup('sewn-on', 'looked-up'), findsOneWidget);
+    expect(inGroup('up-next', 'train-spotter'), findsOneWidget, reason: 'a train is coming in two days');
+    expect(find.byKey(const Key('patch-up-past-three')), findsNothing, reason: 'folded with the rest');
+    final sewn = t.getTopLeft(find.byKey(const Key('patches-sewn-on'))).dy;
+    expect(sewn, lessThan(t.getTopLeft(find.byKey(const Key('patches-up-next'))).dy));
+    expect(find.textContaining('secret'), findsOneWidget);
+    await unfold(t);
+    expect(inGroup('rest', 'up-past-three'), findsOneWidget);
+  });
+
   testWidgets('a patch for every badge, earned or not; secrets are question marks; progress under levelled ones', (t) async {
     await board(t);
+    await unfold(t);
     for (final id in ['looked-up', 'first-light', 'station-spotter', 'train-spotter', 'planet-set', 'up-past-three']) {
       expect(find.byKey(Key('patch-$id')), findsOneWidget, reason: id);
     }
@@ -104,6 +129,7 @@ void main() {
 
   testWidgets('a secret\'s sheet gives only its riddle and no hint', (t) async {
     await board(t);
+    await unfold(t);
     await t.ensureVisible(find.byKey(const Key('patch-up-past-three')));
     await t.pump(const Duration(milliseconds: 200));
     await t.tap(find.byKey(const Key('patch-up-past-three')));
