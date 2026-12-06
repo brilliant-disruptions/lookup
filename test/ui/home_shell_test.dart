@@ -20,6 +20,7 @@ import 'package:lookup/ui/now_screen.dart';
 import 'package:lookup/ui/settings_screen.dart';
 import 'package:lookup/ui/sky/sky_camera_screen.dart';
 import 'package:lookup/ui/sky/more_sky_screen.dart';
+import 'package:lookup/ui/sky/object_sheet.dart';
 import 'package:lookup/ui/sky/sky_screen.dart';
 import 'package:lookup/ui/year_card.dart';
 import 'package:lookup/services/notification_service.dart' show AlertAction;
@@ -210,6 +211,54 @@ void main() {
     await t.tap(find.byTooltip('Settings'));
     await t.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 5));
     expect(find.text('What to tell me about'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(minutes: 1));
+  });
+
+  testWidgets('Find something: search finds anything by name or everyday name, with tonight\'s verdict', (t) async {
+    await pump(t);
+    await t.tap(find.descendant(of: find.byType(FloatingTabBar), matching: find.text('Explore')));
+    await t.pump(const Duration(seconds: 1));
+    await t.pump();
+    await openSkyJob(t, 'sky-find', SkyMode.browse);
+    final field = find.byKey(const Key('sky-search'));
+    expect(field, findsOneWidget);
+    expect(find.text('Try'), findsOneWidget, reason: 'a few things worth finding tonight, before typing');
+
+    Future<void> type(String q) async {
+      await t.enterText(field, q);
+      for (var i = 0; i < 4; i++) {
+        await t.pump(const Duration(milliseconds: 200));
+      }
+    }
+
+    // Any constellation, up tonight or not, and what's named after it.
+    await type('orion');
+    expect(find.byKey(const Key('sky-result-con:Ori')), findsOneWidget);
+    expect(find.byKey(const Key('sky-result-m42')), findsOneWidget);
+    expect(find.text('Planets'), findsNothing, reason: 'results take the lists\' place');
+    // Everyday names find the chart name, and say which name matched.
+    await type('big dipper');
+    expect(find.byKey(const Key('sky-result-con:UMa')), findsOneWidget);
+    expect(find.textContaining('Big Dipper · Constellation'), findsOneWidget);
+    // A tap opens it, as in the lists.
+    await t.tap(find.byKey(const Key('sky-result-con:UMa')));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byType(ObjectSheet), findsOneWidget);
+    Navigator.of(t.element(find.byType(ObjectSheet))).pop();
+    await t.pump(const Duration(seconds: 1));
+    // Named stars too, not only what's in the lists.
+    await type('betel');
+    expect(find.byKey(const Key('sky-result-star:Betelgeuse')), findsOneWidget);
+    // Words, never degrees.
+    expect(find.textContaining('°'), findsNothing);
+    await type('zzz');
+    expect(find.byKey(const Key('sky-search-none')), findsOneWidget);
+    // Clearing it brings the lists back.
+    await t.tap(find.byTooltip('Clear'));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Planets'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(minutes: 1));
   });

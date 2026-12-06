@@ -13,6 +13,8 @@ import '../domain/plan/night_plan.dart';
 import '../domain/satellites/under_the_pass.dart';
 import '../domain/sky/catalog.dart';
 import '../domain/sky/skyglow.dart';
+import '../domain/sky/tonight.dart';
+import '../domain/sky/visibility.dart';
 import '../domain/weather/cloud_forecast.dart';
 import '../services/sky_catalog_loader.dart';
 import 'providers.dart';
@@ -72,6 +74,44 @@ final tonightSkyProvider = FutureProvider<TonightSky?>((ref) async {
   final weather = await ref.watch(weatherProvider.future);
   return planNight(
       catalog: catalog, at: DateTime.now(), lat: s.latitude!, lon: s.longitude!, darkness: s.skyDarkness, weather: weather);
+});
+
+/// Everything Find something's search can find, judged for tonight: every
+/// constellation, every showpiece and every named star, not only the ones
+/// well placed. Worked out only once someone types (it's the heavy part).
+final skySearchPoolProvider = FutureProvider<
+    ({List<ConstellationTonight> constellations, List<ShowpieceTonight> showpieces, List<StarTonight> stars})?>((ref) async {
+  final s = await ref.watch(settingsProvider.future);
+  if (!s.hasLocation) return null;
+  final catalog = await ref.watch(skyCatalogProvider.future);
+  final weather = await ref.watch(weatherProvider.future);
+  final now = DateTime.now().toUtc();
+  final lat = s.latitude!, lon = s.longitude!;
+  final window = tonightWindow(now, lat, lon);
+  if (window == null) return null;
+  final shows = showpiecesTonight(now: now, lat: lat, lon: lon, darkness: s.skyDarkness, weather: weather, minAltDeg: 0);
+  final risen = {for (final x in shows) x.showpiece.id};
+  return (
+    constellations: constellationsTonight(
+        catalog: catalog, now: now, lat: lat, lon: lon, darkness: s.skyDarkness, weather: weather, maxRank: 99, minPeakAltDeg: -90),
+    showpieces: [
+      ...shows,
+      // The rest never rise here tonight (the Magellanic Clouds from the
+      // north): still findable, and the verdict says why not.
+      for (final x in showpieces)
+        if (!risen.contains(x.id))
+          ShowpieceTonight(
+            x,
+            SkySighting(
+              best: window.start,
+              altDeg: x.horizontal(window.start, lat, lon).altitudeDeg,
+              azDeg: x.horizontal(window.start, lat, lon).azimuthDeg,
+              verdict: Seeability.belowHorizon,
+            ),
+          ),
+    ],
+    stars: namedStarsTonight(catalog: catalog, now: now, lat: lat, lon: lon, darkness: s.skyDarkness, weather: weather),
+  );
 });
 
 /// Ticks once a minute: the dome map follows the turning sky.

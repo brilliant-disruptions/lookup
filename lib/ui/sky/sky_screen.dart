@@ -7,6 +7,7 @@ import '../../domain/plus/free_plan.dart';
 import '../../domain/sky/calendar.dart';
 import '../../domain/sky/catalog.dart';
 import '../../domain/sky/history.dart';
+import '../../domain/sky/sky_search.dart';
 import '../../domain/sky/visibility.dart';
 import '../../state/providers.dart';
 import '../../state/sky_state.dart';
@@ -22,6 +23,7 @@ import 'object_sheet.dart';
 import 'sky_camera_screen.dart';
 import 'sky_dome.dart';
 import 'sky_panorama.dart';
+import 'sky_search.dart';
 import 'sky_thing.dart';
 import 'sky_track.dart';
 import 'time_travel_sheet.dart';
@@ -54,6 +56,16 @@ class SkyScreen extends ConsumerStatefulWidget {
 
 class _SkyScreenState extends ConsumerState<SkyScreen> {
   int _tab = 0;
+
+  /// Find something's search: what's typed, and the field's own state.
+  String _query = '';
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   String? _selected;
 
@@ -278,9 +290,51 @@ class _SkyScreenState extends ConsumerState<SkyScreen> {
             );
           }
           if (mode == SkyMode.browse) {
+            final searching = _query.trim().isNotEmpty;
+            // Everything is only worked out once they type.
+            final pool = searching ? ref.watch(skySearchPoolProvider) : null;
+            final hits = switch (pool?.value) {
+              final p? => searchSky(
+                  _query,
+                  skySearchThings(moon: moon, planets: planets, pool: p, catalog: catalog, lat: lat, lon: lon),
+                  name: (x) => x.name,
+                  aliases: skyAliases,
+                ),
+              null => null,
+            };
+            final searchField = [
+              SkySearchField(controller: _search, onChanged: (q) => setState(() => _query = q)),
+              if (!searching)
+                SkySearchTry(
+                  names: [
+                    for (final x in tonightsBest(moon: moon, planets: planets, showpieces: shows, constellations: cons, now: now))
+                      if (x.id != SkyId.moon) x.name,
+                  ].take(3).toList(),
+                  onPick: (n) => setState(() {
+                    _search.text = n;
+                    _query = n;
+                  }),
+                ),
+              const SizedBox(height: 16),
+            ];
+            if (searching) {
+              return ListView(
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.fromLTRB(16, top + 12, 16, tabBarClearance(context)),
+                children: [
+                  ...searchField,
+                  if (hits == null)
+                    const Padding(padding: EdgeInsets.only(top: 24), child: Center(child: CircularProgressIndicator()))
+                  else
+                    SkySearchResults(query: _query, hits: hits, onOpen: open),
+                ],
+              );
+            }
             return ListView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: EdgeInsets.fromLTRB(16, top + 12, 16, tabBarClearance(context)),
               children: [
+                ...searchField,
                 const Padding(
                   padding: EdgeInsets.fromLTRB(4, 0, 4, 12),
                   child: Text('Tap anything to see when and where to look. A coloured dot means you can see it tonight; grey means not tonight.',
@@ -429,14 +483,7 @@ String _offsetWord(Duration d) {
 }
 
 /// A star on the map as a [SkyThing] (for famous nights about one).
-SkyThing _starThing(Star star, double lat, double lon) => SkyThing(
-      id: 'star:${star.name}',
-      name: star.name!,
-      kind: 'Star',
-      position: (t) => star.horizontal(t, lat, lon),
-      mag: star.mag,
-      finder: {'ra': star.raDeg, 'dec': star.decDeg},
-    );
+SkyThing _starThing(Star star, double lat, double lon) => SkyThing.star(star, lat, lon);
 
 /// The sky through history ("Any night", the famous nights, and Day steps
 /// past a week) is hidden for now: it isn't what people come for. The maths

@@ -157,6 +157,23 @@ class SkyThing {
         },
       );
 
+  /// A named star. [sighting] is tonight's best moment (search has one);
+  /// without it the star is only placed on the map (a famous night).
+  static SkyThing star(Star star, double lat, double lon, {SkySighting? sighting}) => SkyThing(
+        id: 'star:${star.name}',
+        name: star.name!,
+        kind: 'Star',
+        position: (t) => star.horizontal(t, lat, lon),
+        mag: star.mag,
+        finder: {'ra': star.raDeg, 'dec': star.decDeg},
+        sighting: sighting,
+        extra: star.mag < 1
+            ? 'One of the brightest stars in the sky'
+            : star.mag < 2
+                ? 'A bright star'
+                : 'Fainter: easier from a darker sky',
+      );
+
   static String? _brightestName(SkyCatalog catalog, Constellation c) {
     for (final s in catalog.stars) {
       if (s.name == null) continue;
@@ -198,6 +215,8 @@ EventGlyph glyphForId(String id, {double size = 36, bool dim = false}) {
           ? (null, LookUpColors.gold)
           : id.startsWith('con:')
               ? (Icons.hub_outlined, LookUpColors.blue)
+              : id.startsWith('star:')
+              ? (Icons.star_rounded, LookUpColors.white)
               : switch (kind) {
                   ShowpieceKind.galaxy => (Icons.cyclone_rounded, LookUpColors.violet),
                   ShowpieceKind.nebula => (Icons.cloud_rounded, LookUpColors.cyan),

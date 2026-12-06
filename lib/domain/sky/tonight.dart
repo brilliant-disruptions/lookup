@@ -279,6 +279,7 @@ List<ConstellationTonight> constellationsTonight({
   required SkyDarkness darkness,
   CloudForecast? weather,
   int maxRank = 2,
+  double minPeakAltDeg = 25,
 }) {
   final w = tonightWindow(now, lat, lon);
   if (w == null) return const [];
@@ -300,7 +301,7 @@ List<ConstellationTonight> constellationsTonight({
         peak = t;
       }
     }
-    if (peakAlt < 25) continue;
+    if (peakAlt < minPeakAltDeg) continue;
     final h = pos(peak);
     final cond = SkyConditions.at(peak, lat, lon, weather: weather);
     out.add(ConstellationTonight(
@@ -337,6 +338,57 @@ double _brightestIn(SkyCatalog catalog, Constellation c) {
   return best;
 }
 
+class StarTonight {
+  const StarTonight(this.star, this.sighting);
+  final Star star;
+
+  /// Its best moment tonight; for a star that never rises here, the
+  /// verdict says so (below the horizon).
+  final SkySighting sighting;
+}
+
+/// Every named star, judged at its highest in tonight's dark hours (hourly,
+/// with the sky worked out once per hour: there are ~150 of them).
+List<StarTonight> namedStarsTonight({
+  required SkyCatalog catalog,
+  required DateTime now,
+  required double lat,
+  required double lon,
+  required SkyDarkness darkness,
+  CloudForecast? weather,
+}) {
+  final w = tonightWindow(now, lat, lon);
+  if (w == null) return const [];
+  final times = [for (var t = w.start; !t.isAfter(w.end); t = t.add(const Duration(hours: 1))) t];
+  final skies = <DateTime, SkyConditions>{};
+  return [
+    for (final star in catalog.stars)
+      if (star.name != null)
+        () {
+          var peak = times.first;
+          var peakAlt = -90.0;
+          for (final t in times) {
+            final a = star.horizontal(t, lat, lon).altitudeDeg;
+            if (a > peakAlt) {
+              peakAlt = a;
+              peak = t;
+            }
+          }
+          final h = star.horizontal(peak, lat, lon);
+          final c = skies.putIfAbsent(peak, () => SkyConditions.at(peak, lat, lon, weather: weather));
+          return StarTonight(
+            star,
+            SkySighting(
+              best: peak,
+              altDeg: h.altitudeDeg,
+              azDeg: h.azimuthDeg,
+              verdict: canSee(altDeg: h.altitudeDeg, mag: star.mag, c: c, darkness: darkness),
+            ),
+          );
+        }(),
+  ];
+}
+
 class ShowpieceTonight {
   const ShowpieceTonight(this.showpiece, this.sighting);
   final Showpiece showpiece;
@@ -344,12 +396,14 @@ class ShowpieceTonight {
 }
 
 /// Showpieces that get above 15° tonight, the ones you can see first.
+/// [minAltDeg] lowers the bar (search wants anything that rises at all).
 List<ShowpieceTonight> showpiecesTonight({
   required DateTime now,
   required double lat,
   required double lon,
   required SkyDarkness darkness,
   CloudForecast? weather,
+  double minAltDeg = 15,
 }) {
   final night = tonightWindow(now, lat, lon);
   if (night == null) return const [];
@@ -366,7 +420,7 @@ List<ShowpieceTonight> showpiecesTonight({
       weather: weather,
       diffuse: s.diffuse,
     );
-    if (sight == null || sight.altDeg < 15) continue;
+    if (sight == null || sight.altDeg < minAltDeg) continue;
     out.add(ShowpieceTonight(s, sight));
   }
   out.sort((a, b) {
