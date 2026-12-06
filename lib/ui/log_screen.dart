@@ -101,19 +101,10 @@ class _LogScreenState extends ConsumerState<LogScreen> {
               const SizedBox(height: 12),
               if (_tab == 0) ..._checklist(context, ref, l),
               if (_tab == 0 && l.seen.isNotEmpty)
-                GroupedList(indent: 68, children: [
-                  for (final s in l.seen.take(_shown))
-                    ListRow(
-                      onTap: () => _showSighting(context, ref, s),
-                      leading: _Thumb(s.photo, asset: s.photoAsset, type: s.inferredType),
-                      title: _typeLabel(s.inferredType),
-                      subtitle: [
-                        fmtDay(s.eventTime ?? s.at),
-                        if (s.place != null && s.place!.isNotEmpty) s.place!,
-                      ].join(' · '),
-                      subtitleLines: 1,
-                    ),
-                ])
+                _CatchWall(
+                  catches: l.seen.take(_shown).toList(),
+                  onOpen: (s) => _showSighting(context, ref, s),
+                )
               else if (_tab == 1)
                 BadgeBoard(log: l),
               if (_tab == 0 && l.seen.length > _shown)
@@ -228,17 +219,106 @@ class _LogScreenState extends ConsumerState<LogScreen> {
       };
 }
 
-/// A small square of the sighting's photo, or nothing.
-class _Thumb extends StatelessWidget {
-  const _Thumb(this.name, {this.asset, this.type});
-  final String? name, asset;
-  final SkyEventType? type;
+/// Every catch as a wall of their own pictures, a month to a group, newest
+/// first. A catch with no picture gets its sight's mark on its colour.
+class _CatchWall extends StatelessWidget {
+  const _CatchWall({required this.catches, required this.onOpen});
+  final List<Sighting> catches;
+  final ValueChanged<Sighting> onOpen;
+
   @override
   Widget build(BuildContext context) {
-    if (name == null && asset == null) return EventGlyph.forType(type, size: 40);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(Radii.sm),
-      child: SizedBox(width: 40, height: 40, child: SightingPicture(photo: name, asset: asset)),
+    final months = <DateTime, List<Sighting>>{};
+    for (final s in catches) {
+      final t = (s.eventTime ?? s.at).toLocal();
+      months.putIfAbsent(DateTime(t.year, t.month), () => []).add(s);
+    }
+    final thisYear = DateTime.now().year;
+    return Column(key: const Key('catch-wall'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (final MapEntry(key: m, value: list) in months.entries) ...[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
+          child: Row(children: [
+            Text(m.year == thisYear ? _monthName(m.month) : '${_monthName(m.month)} ${m.year}',
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+            const SizedBox(width: 8),
+            Text('${list.length}', style: const TextStyle(fontSize: 13, color: LookUpColors.greyDim)),
+          ]),
+        ),
+        GridView.count(
+          crossAxisCount: 3,
+          shrinkWrap: true,
+          padding: const EdgeInsets.only(bottom: 14),
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 6,
+          crossAxisSpacing: 6,
+          children: [for (final s in list) _CatchTile(s: s, onTap: () => onOpen(s))],
+        ),
+      ],
+    ]);
+  }
+
+  static String _monthName(int m) =>
+      const ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m - 1];
+}
+
+class _CatchTile extends StatelessWidget {
+  const _CatchTile({required this.s, required this.onTap});
+  final Sighting s;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = s.inferredType;
+    final colour = eventStyle(t).color;
+    final hasPicture = s.photo != null || s.photoAsset != null;
+    final when = s.eventTime ?? s.at;
+    return Semantics(
+      button: true,
+      label: '${LogScreen._typeLabel(t)}, ${fmtDay(when)}',
+      excludeSemantics: true,
+      child: Pressable(
+        key: Key('catch-${s.eventId}'),
+        onTap: onTap,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(Radii.md),
+          child: Stack(fit: StackFit.expand, children: [
+            if (hasPicture)
+              SightingPicture(photo: s.photo, asset: s.photoAsset)
+            else
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: const Alignment(0, -0.3),
+                    colors: [colour.withValues(alpha: 0.32), LookUpColors.panelRaised],
+                  ),
+                ),
+                child: Align(alignment: const Alignment(0, -0.25), child: EventGlyph.forType(t, size: 36)),
+              ),
+            // The words sit on a shade so they read over any picture.
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.center,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.transparent, Color(0xCC04060B)],
+                ),
+              ),
+            ),
+            Positioned(
+              left: 8,
+              right: 6,
+              bottom: 6,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text(LogScreen._typeLabel(t),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, height: 1.15)),
+                Text(fmtDay(when),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, color: LookUpColors.grey, height: 1.2)),
+              ]),
+            ),
+          ]),
+        ),
+      ),
     );
   }
 }

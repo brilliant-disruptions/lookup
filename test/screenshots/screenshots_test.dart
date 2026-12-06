@@ -512,6 +512,21 @@ void main() {
     await t.tap(tab('Log'));
     await t.pump(const Duration(seconds: 2));
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/42-tab-log.png'));
+    // Every catch, a month to a group of their own pictures.
+    await t.scrollUntilVisible(find.byKey(const Key('catch-wall')), 400, scrollable: find.byType(Scrollable).last);
+    await t.drag(find.byType(Scrollable).last, const Offset(0, -350));
+    await t.pump(const Duration(seconds: 1));
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/42b-log-catches.png'));
+    // The patches: earned ones shine, locked ones pressed into the cloth,
+    // secrets still under cloud.
+    await t.drag(find.byType(Scrollable).last, const Offset(0, 3000));
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(find.text('Badges').last);
+    await t.pump(const Duration(seconds: 1));
+    await t.scrollUntilVisible(find.text('Secret').first, 300, scrollable: find.byType(Scrollable).last);
+    await t.drag(find.byType(Scrollable).last, const Offset(0, -250));
+    await t.pump(const Duration(seconds: 1));
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/42c-log-badges.png'));
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(minutes: 5));
   });

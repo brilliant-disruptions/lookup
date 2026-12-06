@@ -594,6 +594,15 @@ class _PanoramaPainter extends CustomPainter {
       }
       guides.add((y, words));
     }
+    // Where those labels will sit, so no name is drawn under one.
+    final guideStyle = label.copyWith(fontSize: 10, fontWeight: FontWeight.w600, color: LookUpColors.grey);
+    final guideLabels = [
+      for (final (y, words) in guides)
+        if (TextPainter(text: TextSpan(text: words, style: guideStyle), textDirection: TextDirection.ltr)..layout()
+            case final tp)
+          (tp: tp, r: Rect.fromLTWH(s.width - tp.width - 22, y - tp.height - 4, tp.width + 12, tp.height + 4)),
+    ];
+    final guideRects = [for (final g in guideLabels) g.r];
 
     // How lit each constellation is; the rest of the sky steps back a little.
     final shine = {for (final MapEntry(:key, :value) in glow.value.entries) key: Curves.easeInOut.transform(value)};
@@ -634,13 +643,16 @@ class _PanoramaPainter extends CustomPainter {
     }
 
     final dot = Paint();
+    final starNames = <Rect>[...guideRects];
     for (final (:star, :h) in cache.stars) {
       final o = _xy(s, h);
       if (o == null || o.dy > horizon) continue;
       dot.color = starColor(star.bv).withValues(alpha: (1.15 - star.mag * 0.15).clamp(0.35, 1.0) * back);
       canvas.drawCircle(o, (2.8 - 0.45 * star.mag).clamp(0.6, 3.6), dot);
       if (star.name != null && star.mag < 0.9) {
-        _text(canvas, star.name!, o + const Offset(0, 12), label.copyWith(fontSize: 10, color: const Color(0xAAA0A8B8)));
+        final style = label.copyWith(fontSize: 10, color: const Color(0xAAA0A8B8));
+        final size = _measure(star.name!, style);
+        if (placeStarName(o, size, starNames) case final at?) _text(canvas, star.name!, at, style);
       }
     }
     // The lit constellation over its stars: glowing lines, its own stars
@@ -671,7 +683,7 @@ class _PanoramaPainter extends CustomPainter {
           name: names[id],
           nameStyle: label.copyWith(fontSize: 11.5, fontWeight: FontWeight.w600, color: litStarColor),
           bounds: Rect.fromLTRB(0, 0, s.width, horizon - 6),
-          avoid: bodyGlow);
+          avoid: [...bodyGlow, ...guideRects]);
       if (at != null) litNames.add(at);
     }
     // Planet and Moon names first: they win, and the constellation names
@@ -679,7 +691,7 @@ class _PanoramaPainter extends CustomPainter {
     final bodyStyle = label.copyWith(fontSize: 12, fontWeight: FontWeight.w600, color: LookUpColors.white);
     // Every label so far, and each body's disc.
     Rect disc(({String id, Offset o, bool moon}) b) => Rect.fromCircle(center: b.o, radius: b.moon ? 12 : 4);
-    final taken = [...litNames, for (final b in bodies) disc(b)];
+    final taken = [...litNames, ...starNames, for (final b in bodies) disc(b)];
     final bodyLabels = <String, Offset>{};
     for (final b in bodies) {
       final name = b.moon ? 'Moon' : things.firstWhere((t) => t.id == b.id).name;
@@ -736,12 +748,7 @@ class _PanoramaPainter extends CustomPainter {
       if (bodyLabels[t.id] case final at?) _text(canvas, moon ? 'Moon' : t.name, at, bodyStyle);
     }
 
-    for (final (y, words) in guides) {
-      final tp = TextPainter(
-          text: TextSpan(text: words, style: label.copyWith(fontSize: 10, fontWeight: FontWeight.w600, color: LookUpColors.grey)),
-          textDirection: TextDirection.ltr)
-        ..layout();
-      final r = Rect.fromLTWH(s.width - tp.width - 22, y - tp.height - 4, tp.width + 12, tp.height + 4);
+    for (final (:tp, :r) in guideLabels) {
       canvas.drawRRect(RRect.fromRectAndRadius(r, const Radius.circular(6)), Paint()..color = const Color(0xB304060B));
       tp.paint(canvas, r.topLeft + const Offset(6, 2));
     }

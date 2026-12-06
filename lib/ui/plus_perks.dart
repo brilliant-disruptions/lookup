@@ -142,3 +142,38 @@ class PlusPerkGrid extends StatelessWidget {
     ]);
   }
 }
+
+/// The rest of LookUp+ as a checklist (the paywall): a tick in each perk's
+/// colour, its name and a line on what it gives you. Leaves out [except].
+class PlusPerkChecklist extends StatelessWidget {
+  const PlusPerkChecklist({super.key, this.except = const {}});
+  final Set<String> except;
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final p in plusPerks)
+          if (!except.contains(p.key))
+            Padding(
+              key: Key('perk-${p.key}'),
+              padding: const EdgeInsets.symmetric(vertical: 7),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(
+                  width: 22,
+                  height: 22,
+                  margin: const EdgeInsets.only(top: 1),
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: p.color.withValues(alpha: 0.18)),
+                  child: Icon(Icons.check_rounded, size: 15, color: p.color),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(children: [
+                      TextSpan(text: p.short, style: const TextStyle(fontWeight: FontWeight.w600, color: LookUpColors.white)),
+                      TextSpan(text: '  ${p.detail}', style: const TextStyle(color: LookUpColors.grey)),
+                    ]),
+                    style: const TextStyle(fontSize: 14.5, height: 1.35),
+                  ),
+                ),
+              ]),
+            ),
+      ]);
+}

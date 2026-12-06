@@ -7,7 +7,9 @@ import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:lookup/domain/models/settings.dart';
 import 'package:lookup/domain/models/sky_event.dart';
 import 'package:lookup/services/plus_service.dart';
+import 'package:lookup/domain/sky/catalog.dart';
 import 'package:lookup/state/providers.dart';
+import 'package:lookup/state/sky_state.dart' show skyCatalogProvider;
 import 'package:lookup/ui/paywall_sheet.dart';
 import 'package:lookup/ui/theme.dart';
 
@@ -226,6 +228,31 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(PaywallSheet), findsNothing);
     expect(find.text('where they were'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  // Their own sky at the top, LookUp+ coming on in it; then the rest of
+  // LookUp+ as a checklist (alerts are the notification above it).
+  testWidgets('opens on their sky, then a checklist, and settles', (t) async {
+    t.view.physicalSize = const Size(1179, 6000);
+    t.view.devicePixelRatio = 3;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(ProviderScope(
+      overrides: [
+        settingsProvider.overrideWith(_Settings.new),
+        homeProvider.overrideWith(_Home.new),
+        plusServiceProvider.overrideWithValue(_FakePlus()),
+        skyCatalogProvider.overrideWith((_) async => SkyCatalog.empty),
+      ],
+      child: MaterialApp(theme: buildLookUpTheme(), home: const Scaffold(body: PaywallSheet())),
+    ));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('paywall-sky')), findsOneWidget);
+    expect(find.text('LookUp'), findsOneWidget, reason: 'the name, over the sky');
+    expect(find.byKey(const Key('perk-camera')), findsOneWidget);
+    expect(find.byKey(const Key('perk-alerts')), findsNothing, reason: 'the notification above says it');
+    expect(find.byIcon(Icons.check_rounded), findsWidgets);
+    expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
   });
 

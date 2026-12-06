@@ -7,12 +7,17 @@ import 'package:intl/intl.dart';
 
 import '../domain/models/sky_event.dart';
 import '../domain/plus/free_plan.dart';
+import '../domain/models/settings.dart';
 import '../domain/scheduling/alert_planner.dart';
+import '../domain/sky/catalog.dart';
+import '../domain/sky/tonight.dart' show tonightWindow;
 import '../services/plus_service.dart';
 import '../state/providers.dart';
+import '../state/sky_state.dart' show skyCatalogProvider;
 import 'format.dart';
 import 'help.dart';
 import 'kit/kit.dart';
+import 'onboarding/offer_sky.dart';
 import 'plus_perks.dart';
 import 'theme.dart';
 
@@ -143,6 +148,11 @@ class _PaywallState extends ConsumerState<PaywallSheet> {
     // next Plus-only thing really coming over them.
     final preview = widget.reason ?? ahead.firstOrNull;
     final rest = ahead.where((e) => e.id != preview?.id).take(1).toList();
+    final catalog = ref.watch(skyCatalogProvider).value;
+    final logo = Row(children: [
+      Text('LookUp', style: display(32, weight: FontWeight.w800)),
+      Text('+', style: display(32, weight: FontWeight.w800, color: LookUpColors.blue)),
+    ]);
     final offers = _offers;
     final chosen = offers?.where((o) => o.id == _chosen).firstOrNull;
     final store = Theme.of(context).platform == TargetPlatform.iOS ? 'App Store' : 'Google Play';
@@ -165,10 +175,10 @@ class _PaywallState extends ConsumerState<PaywallSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(children: [
-            Text('LookUp', style: display(32, weight: FontWeight.w800)),
-            Text('+', style: display(32, weight: FontWeight.w800, color: LookUpColors.blue)),
-          ]),
+          if (catalog != null && settings != null && settings.hasLocation)
+            _SkyHero(catalog: catalog, settings: settings, feature: widget.feature, logo: logo)
+          else
+            logo,
           const SizedBox(height: 4),
           Text(headline, style: t.bodyLarge?.copyWith(color: LookUpColors.grey, fontSize: 17)),
           const SizedBox(height: 16),
@@ -184,7 +194,7 @@ class _PaywallState extends ConsumerState<PaywallSheet> {
             style: t.bodySmall?.copyWith(color: LookUpColors.greyDim),
           ),
           const SizedBox(height: 16),
-          PlusPerkGrid(detailed: true, except: {'alerts', widget.feature == PlusFeature.noCaption ? 'transits' : 'noCaption'}),
+          PlusPerkChecklist(except: {'alerts', widget.feature == PlusFeature.noCaption ? 'transits' : 'noCaption'}),
           if (rest.isNotEmpty) ...[
             const SizedBox(height: 18),
             const Kicker('Also coming over you'),
@@ -481,5 +491,111 @@ class _PlanCard extends StatelessWidget {
     if (full <= 0) return null;
     final pct = ((1 - yearly.details.rawPrice / full) * 100).floor();
     return pct >= 10 ? 'Save $pct%' : null;
+  }
+}
+
+/// The top of the paywall: their own sky tonight, dimmed, with LookUp+
+/// coming on in it one thing at a time (the onboarding offer's sky), and the
+/// name over it. What they tapped comes on first; aurora and Starlink only
+/// if they have those alerts on (a kind they switched off is never pitched).
+/// A picture of what LookUp+ does, not a forecast.
+class _SkyHero extends StatefulWidget {
+  const _SkyHero({required this.catalog, required this.settings, required this.feature, required this.logo});
+  final SkyCatalog catalog;
+  final LookUpSettings settings;
+  final PlusFeature? feature;
+  final Widget logo;
+  @override
+  State<_SkyHero> createState() => _SkyHeroState();
+}
+
+class _SkyHeroState extends State<_SkyHero> {
+  final _lit = <OfferLight>{};
+  final _timers = <Timer>[];
+  late final DateTime _at;
+
+  List<OfferLight> get _order {
+    final s = widget.settings;
+    final first = switch (widget.feature) {
+      PlusFeature.camera => OfferLight.camera,
+      PlusFeature.whereToGo => OfferLight.darker,
+      _ => null,
+    };
+    return [
+      ?first,
+      for (final l in OfferLight.values)
+        if (l != first &&
+            (l != OfferLight.aurora || s.auroraEnabled) &&
+            (l != OfferLight.starlink || s.starlinkEnabled))
+          l,
+    ];
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    // A little after dark tonight (now, if it's already dark).
+    final w = tonightWindow(now, widget.settings.latitude!, widget.settings.longitude!);
+    _at = w == null ? now.toUtc() : (w.start.isAfter(now.toUtc()) ? w.start.add(const Duration(minutes: 45)) : now.toUtc());
+    for (final (i, l) in _order.indexed) {
+      _timers.add(Timer(Duration(milliseconds: 350 + 650 * i), () {
+        if (mounted) setState(() => _lit.add(l));
+      }));
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final t in _timers) {
+      t.cancel();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    return SizedBox(
+      key: const Key('paywall-sky'),
+      height: 190,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(Radii.lg),
+        child: Stack(children: [
+          Positioned.fill(
+            child: ExcludeSemantics(
+              child: OfferSky(
+                catalog: widget.catalog,
+                lat: widget.settings.latitude!,
+                lon: widget.settings.longitude!,
+                at: _at,
+                lit: still ? _order.toSet() : Set.of(_lit),
+                pip: false,
+                settleAfter: const Duration(seconds: 6),
+              ),
+            ),
+          ),
+          // The name sits on a soft fade so it reads over any sky.
+          const Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: 72,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0x0004060B), Color(0xCC04060B)],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(left: 16, bottom: 8, child: widget.logo),
+        ]),
+      ),
+    );
   }
 }

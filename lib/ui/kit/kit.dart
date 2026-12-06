@@ -15,3 +15,4 @@ export 'scan_chrome.dart';
 export 'spotlight.dart';
 export 'starfield.dart';
 export 'surfaces.dart';
+export 'tilt_shine.dart';

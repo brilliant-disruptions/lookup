@@ -222,6 +222,33 @@ class _Puff {
   }
 }
 
+const _cloudBase = Color(0xFF3A4566);
+const _cloudLit = Color(0xFF9AA6C6);
+
+/// A round patch of cloud filling [size]; [out] drifts the puffs apart.
+void _drawClouds(Canvas canvas, Size size, List<_Puff> puffs, double out) {
+  final center = size.center(Offset.zero);
+  final r = size.width / 2;
+  canvas.clipPath(Path()..addOval(Rect.fromCircle(center: center, radius: r)));
+  canvas.drawCircle(center, r, Paint()..color = _cloudBase);
+  for (final p in puffs) {
+    final c = p.c + (p.c - center) * out * 0.9;
+    final t = (1 - p.c.dy / size.height) * 0.6 + p.shade * 0.4;
+    canvas.drawCircle(c, p.r * (1 + out * 0.3), Paint()
+      ..color = Color.lerp(_cloudBase, _cloudLit, t)!
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, size.width / 70));
+  }
+}
+
+/// The same clouds, still, over a circle in [rect]: what a secret not yet
+/// found looks like anywhere in the app.
+void paintCloudDisc(Canvas canvas, Rect rect) {
+  canvas.save();
+  canvas.translate(rect.left, rect.top);
+  _drawClouds(canvas, rect.size, _Puff.field(rect.width), 0);
+  canvas.restore();
+}
+
 class _CloudPainter extends CustomPainter {
   _CloudPainter({required this.puffs, required this.strokes, required this.brush, required this.part, required this.drift});
   final List<_Puff> puffs;
@@ -230,24 +257,12 @@ class _CloudPainter extends CustomPainter {
   final double part;
   final bool drift;
 
-  static const _base = Color(0xFF3A4566);
-  static const _lit = Color(0xFF9AA6C6);
-
   @override
   void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final r = size.width / 2;
     final fade = 1 - Curves.easeIn.transform(part);
     if (fade <= 0) return;
     canvas.saveLayer(Offset.zero & size, Paint()..color = Colors.white.withValues(alpha: fade));
-    canvas.clipPath(Path()..addOval(Rect.fromCircle(center: center, radius: r)));
-    canvas.drawCircle(center, r, Paint()..color = _base);
-    final out = drift ? Curves.easeOutCubic.transform(part) : 0.0;
-    for (final p in puffs) {
-      final c = p.c + (p.c - center) * out * 0.9;
-      final t = (1 - p.c.dy / size.height) * 0.6 + p.shade * 0.4;
-      canvas.drawCircle(c, p.r * (1 + out * 0.3), Paint()..color = Color.lerp(_base, _lit, t)!..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
-    }
+    _drawClouds(canvas, size, puffs, drift ? Curves.easeOutCubic.transform(part) : 0.0);
     final rub = Paint()
       // dstOut, not clear: Impeller clears a blurred stroke's whole bounds.
       ..blendMode = BlendMode.dstOut

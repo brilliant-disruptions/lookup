@@ -188,6 +188,12 @@ Offset? placeLabel(Offset at, Size size, List<Rect> taken) {
   return _firstClear([at, at + Offset(0, step), at - Offset(0, step)], size, taken);
 }
 
+/// A bright star's name, just beneath the star, else just above it; left
+/// off when both clash with [taken] (a height label, another name). Never
+/// moved further, where it could be read as some other star's.
+Offset? placeStarName(Offset star, Size size, List<Rect> taken) =>
+    _firstClear([star + const Offset(0, 12), star - const Offset(0, 12)], size, taken);
+
 /// A planet's or the Moon's name, [gap] beneath its centre; else above it,
 /// else further down. Bodies are what people look for, so the name is
 /// always drawn: when nowhere is clear it goes beneath anyway. Place these

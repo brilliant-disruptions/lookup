@@ -11,7 +11,7 @@ import 'package:material_ui/material_ui.dart' hide Badge;
 
 import '../../domain/log/sky_log.dart';
 import '../theme.dart';
-import '../kit/kit.dart' show fireflyGlow;
+import '../kit/kit.dart' show fireflyGlow, paintCloudDisc;
 
 const _bronze = Color(0xFFD39A62), _silver = Color(0xFFCBD5E3), _gold = Color(0xFFF5C76B);
 const _ink = Color(0xFF04060B), _night = Color(0xFF0B1328), _white = Color(0xFFF4F6FA);
@@ -127,25 +127,37 @@ class _PatchPainter extends CustomPainter {
       _emblem(canvas, art);
       canvas.restore();
       if (progress case final p? when p > 0 && p < 1) _ring(canvas, c, p);
+    } else if (secret) {
+      // Still under cloud, like the card it'll be unwrapped on.
+      paintCloudDisc(canvas, Rect.fromCircle(center: c, radius: 42));
+      final tp = TextPainter(
+        text: TextSpan(text: '?', style: display(34, weight: FontWeight.w800, color: Colors.white.withValues(alpha: 0.55))),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
     } else {
-      canvas.drawCircle(c, 40, Paint()..color = Colors.white.withValues(alpha: 0.03));
-      _dashedArc(canvas, c, 40, Paint()
+      // An empty hoop: plain fabric, the stitch line waiting, and the picture
+      // pressed into the cloth so you can see what you're hunting.
+      canvas.drawCircle(c, 42, Paint()..color = const Color(0xFF111725));
+      _dashedArc(canvas, c, 42, Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5
-        ..color = Colors.white.withValues(alpha: 0.2));
-      if (secret) {
-        final tp = TextPainter(
-          text: TextSpan(text: '?', style: display(40, weight: FontWeight.w800, color: Colors.white.withValues(alpha: 0.35))),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
-      } else {
-        // The picture, faint and grey: you can see what you're hunting.
-        canvas.saveLayer(Rect.fromCircle(center: c, radius: 40),
-            Paint()..colorFilter = const ColorFilter.matrix([0.3, 0.5, 0.1, 0, 0, 0.3, 0.5, 0.1, 0, 0, 0.3, 0.5, 0.1, 0, 0, 0, 0, 0, 0.26, 0]));
+        ..color = Colors.white.withValues(alpha: 0.22));
+      canvas.save();
+      canvas.clipPath(Path()..addOval(Rect.fromCircle(center: c, radius: 39)));
+      void pressed(Offset d, Color tone) {
+        canvas.save();
+        canvas.translate(d.dx, d.dy);
+        canvas.saveLayer(Rect.fromCircle(center: c, radius: 42), Paint()..colorFilter = ColorFilter.mode(tone, BlendMode.srcIn));
         _emblem(canvas, art);
         canvas.restore();
+        canvas.restore();
       }
+
+      pressed(const Offset(0, 1.1), Colors.white.withValues(alpha: 0.14));
+      pressed(const Offset(0, -1.1), Colors.black.withValues(alpha: 0.6));
+      pressed(Offset.zero, const Color(0xFF252E44));
+      canvas.restore();
       if (progress case final p? when p > 0) _ring(canvas, c, p);
     }
     canvas.restore();

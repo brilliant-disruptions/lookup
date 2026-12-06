@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/models/sky_event.dart';
+import '../domain/plan/tonight_strip.dart';
 import '../domain/plan/tonight_verdict.dart';
 import '../domain/sky/astro.dart' show PlanetInfo;
 import '../domain/sky/direction.dart';
@@ -19,6 +20,7 @@ import 'paywall_sheet.dart';
 import 'sky/sky_thing.dart';
 import 'theme.dart';
 import 'widgets/pass_arc.dart';
+import 'widgets/tonight_strip.dart';
 
 /// The top of Home: one answer to "should I go out?" ("Go out at
 /// 10:17 PM.", "Stay in tonight."), one line on what and where, the clouds
@@ -38,7 +40,8 @@ class _VerdictCardState extends ConsumerState<VerdictCard> {
   Widget build(BuildContext context) {
     final now = ref.watch(clockProvider).value ?? DateTime.now();
     final sky = ref.watch(tonightSkyProvider).value;
-    final isPlus = ref.watch(settingsProvider).value?.isPlus ?? false;
+    final settings = ref.watch(settingsProvider).value;
+    final isPlus = settings?.isPlus ?? false;
     final outlook = sky?.outlook;
     final planets = [...?sky?.visiblePlanets]..sort((a, b) => a.magnitude.compareTo(b.magnitude));
     final planet = planets.firstOrNull;
@@ -104,6 +107,10 @@ class _VerdictCardState extends ConsumerState<VerdictCard> {
     final until = e?.start.difference(now.toUtc());
     final isPass = e != null && (e.type == SkyEventType.iss || e.type == SkyEventType.tiangong || e.type == SkyEventType.starlinkTrain);
     final next = v.nextGood;
+    // Tonight as one thin bar: dusk to dawn, the sights and now.
+    final strip = settings == null || !settings.hasLocation
+        ? null
+        : tonightStrip(now: now, lat: settings.latitude!, lon: settings.longitude!, events: widget.home.events);
 
     return GlassCard(
       tint: tint,
@@ -138,7 +145,11 @@ class _VerdictCardState extends ConsumerState<VerdictCard> {
             ),
           ],
           if (chips.isNotEmpty) ...[const SizedBox(height: 14), Wrap(spacing: 8, runSpacing: 8, children: chips)],
-          if (live && isPass) ...[const SizedBox(height: 16), LivePassArc(event: e, now: now)],
+          if (live && isPass) ...[const SizedBox(height: 16), LivePassArc(event: e, now: now)]
+          else if (strip != null) ...[
+            const SizedBox(height: 16),
+            TonightStripBar(strip: strip, now: now, clouds: ref.watch(weatherProvider).value, focusId: e?.id),
+          ],
           const SizedBox(height: 18),
           if (e != null && v.kind != VerdictKind.stayIn)
             Row(

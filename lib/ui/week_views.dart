@@ -108,7 +108,11 @@ class GlancePage extends StatefulWidget {
     required this.bottomPadding,
     this.missed,
     this.latDeg = 0,
+    this.now,
   });
+
+  /// The time the "now" line on today's bar marks; the clock when null.
+  final DateTime? now;
 
   /// Where they are, north or south: names the season (December's solstice
   /// is winter in the north, summer in the south).
@@ -157,7 +161,10 @@ class _GlancePageState extends State<GlancePage> {
     if (first != null) widget.onPick(first);
   }
 
-  Widget _row(WeekNight n, DayAxis axis) => Padding(
+  Widget _row(WeekNight n, DayAxis axis) {
+    final now = (widget.now ?? DateTime.now()).toLocal();
+    final today = n.date.year == now.year && n.date.month == now.month && n.date.day == now.day;
+    return Padding(
         padding: const EdgeInsets.only(bottom: _rowGap),
         child: Opacity(
           opacity: n.past ? 0.6 : 1,
@@ -169,11 +176,13 @@ class _GlancePageState extends State<GlancePage> {
                     axis: axis,
                     selected: n.date == widget.night,
                     pick: widget.pick,
+                    now: today ? now : null,
                     onNight: widget.onNight,
                     onPick: widget.onPick)),
           ]),
         ),
       );
+  }
 
   Widget _week(GlanceWeek week) {
     // One set of hours for the week's days, so its rows stay lined up on the clock.
@@ -398,9 +407,12 @@ class _Key extends StatelessWidget {
 
 class _NightBar extends StatelessWidget {
   const _NightBar(this.n,
-      {required this.axis, required this.selected, required this.pick, required this.onNight, required this.onPick});
+      {required this.axis, required this.selected, required this.pick, required this.onNight, required this.onPick, this.now});
   final WeekNight n;
   final DayAxis axis;
+
+  /// Set on today's bar only: where the "now" line goes.
+  final DateTime? now;
 
   final bool selected;
   final SkyEvent? pick;
@@ -481,6 +493,32 @@ class _NightBar extends StatelessWidget {
                             .withValues(alpha: n.events[i].type.pushes || n.events[i].id == pick?.id ? 0.55 : 0.3),
                       ),
                     ),
+                  // Now, on today's bar: the hours gone are dimmed and a
+                  // thin line stands at the time, under the markers.
+                  if (now case final t?) ...[
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      bottom: 0,
+                      width: axis.x(hourOfDay(t), perHour, _breakPx),
+                      child: const IgnorePointer(child: ColoredBox(color: Color(0x47000000))),
+                    ),
+                    Positioned(
+                      key: const Key('week-now'),
+                      left: axis.x(hourOfDay(t), perHour, _breakPx) - 1,
+                      top: 0,
+                      bottom: 0,
+                      child: IgnorePointer(
+                        child: Container(
+                          width: 2,
+                          decoration: BoxDecoration(
+                            color: LookUpColors.white,
+                            boxShadow: [BoxShadow(color: LookUpColors.white.withValues(alpha: 0.5), blurRadius: 4)],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                   for (var i = 0; i < n.events.length; i++)
                     Positioned(
                       left: slots[i].left,

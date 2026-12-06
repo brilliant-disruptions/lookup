@@ -228,7 +228,7 @@ class _SightingPictureState extends ConsumerState<SightingPicture> {
   Future<_Loaded> _fetch() async {
     final id = widget.asset;
     if (id != null) {
-      final b = await ref.read(photoLibraryProvider).picture(id, px: widget.large ? 1600 : 160);
+      final b = await ref.read(photoLibraryProvider).picture(id, px: widget.large ? 1600 : 360);
       if (b != null) return (bytes: b, file: null, fromPhotos: true, gone: false);
     }
     final f = await const PhotoStore().fileFor(widget.photo);
@@ -243,7 +243,7 @@ class _SightingPictureState extends ConsumerState<SightingPicture> {
           final Widget image = d?.bytes != null
               ? Image.memory(d!.bytes!, fit: BoxFit.cover, gaplessPlayback: true)
               : d?.file != null
-                  ? Image.file(d!.file!, fit: BoxFit.cover, cacheWidth: widget.large ? null : 120)
+                  ? Image.file(d!.file!, fit: BoxFit.cover, cacheWidth: widget.large ? null : 360)
                   : const ColoredBox(color: LookUpColors.panelRaised);
           if (!widget.large) return image;
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

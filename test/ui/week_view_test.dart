@@ -137,6 +137,20 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  // Where today is up to, like a calendar's red line: only on today's bar.
+  testWidgets('today\'s bar has a "now" line, and no other day does', (t) async {
+    t.view.physicalSize = const Size(375 * 2, 667 * 2);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    await pump(t);
+    expect(find.byKey(const Key('week-now')), findsOneWidget);
+    final line = t.getRect(find.byKey(const Key('week-now')));
+    expect(line.left, greaterThanOrEqualTo(0));
+    expect(line.right, lessThanOrEqualTo(375), reason: 'inside the bar, no sideways scroll');
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('at a glance, each marker says what it is: which satellite, which planets', (t) async {
     await pump(t);
     for (final name in ['ISS', 'ISS × Moon', 'Starlink', 'Tiangong', 'Venus · Moon']) {

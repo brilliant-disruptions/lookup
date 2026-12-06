@@ -91,6 +91,7 @@ class _UpcomingScreenState extends ConsumerState<UpcomingScreen> {
                   onPick: pickEvent,
                   bottomPadding: MediaQuery.paddingOf(context).bottom + 12,
                   latDeg: settings?.latitude ?? 0,
+                  now: now,
                   // Only with something Plus-only really coming: the paywall
                   // never opens without one (spec §7).
                   missed: nextPlus == null || missed.isEmpty
