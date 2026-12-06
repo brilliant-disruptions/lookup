@@ -20,6 +20,7 @@ import 'kit/kit.dart';
 import 'onboarding/offer_sky.dart';
 import 'plus_perks.dart';
 import 'theme.dart';
+import 'trial_timeline.dart';
 
 /// The paywall appears only when a Plus-only event is actually coming for
 /// this user (spec §7), or from Settings.
@@ -193,7 +194,16 @@ class _PaywallState extends ConsumerState<PaywallSheet> {
             textAlign: TextAlign.center,
             style: t.bodySmall?.copyWith(color: LookUpColors.greyDim),
           ),
-          const SizedBox(height: 16),
+          // How the free week works, while the yearly plan is the one picked.
+          if (!isPlus && _chosen == PlusProducts.yearly && (offers == null || offers.isNotEmpty)) ...[
+            const SizedBox(height: 22),
+            const Kicker('How your free week works'),
+            const SizedBox(height: 12),
+            TrialTimeline(price: chosen?.price),
+          ],
+          const SizedBox(height: 20),
+          const Kicker('Everything in LookUp+'),
+          const SizedBox(height: 6),
           PlusPerkChecklist(except: {'alerts', widget.feature == PlusFeature.noCaption ? 'transits' : 'noCaption'}),
           if (rest.isNotEmpty) ...[
             const SizedBox(height: 18),
@@ -234,7 +244,7 @@ class _PaywallState extends ConsumerState<PaywallSheet> {
                 const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()))
               else if (offers.isEmpty) ...[
                 Text(
-                  'Can\'t reach the $store right now.',
+                  'Can\'t reach ${store == 'App Store' ? 'the App Store' : store} right now.',
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: LookUpColors.grey),
                 ),
@@ -271,7 +281,7 @@ class _PaywallState extends ConsumerState<PaywallSheet> {
                 const SizedBox(height: 8),
                 Text(
                   chosen?.id == PlusProducts.yearly
-                      ? 'Then ${chosen!.price} a year. We\'ll remind you on day 5. Cancel any time in your $store account.'
+                      ? 'Nothing to pay today, then ${chosen!.price} a year. Cancel any time in your $store account.'
                       : 'Renews monthly. Cancel any time in your $store account.',
                   textAlign: TextAlign.center,
                   style: t.bodySmall?.copyWith(color: LookUpColors.greyDim),
@@ -477,11 +487,30 @@ class _PlanCard extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Expanded(child: Text(yearly ? 'Yearly' : 'Monthly', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700))),
-                if (save != null) Pill(save, color: LookUpColors.blue),
+                // A filled check on the one picked, an empty ring on the other.
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  width: 20,
+                  height: 20,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: selected ? LookUpColors.blue : Colors.transparent,
+                    border: Border.all(color: selected ? LookUpColors.blue : LookUpColors.greyDim, width: 1.5),
+                  ),
+                  child: selected ? const Icon(Icons.check_rounded, size: 14, color: LookUpColors.white) : null,
+                ),
               ]),
               const SizedBox(height: 4),
               Text(offer.price, style: numeric(size: 18, weight: FontWeight.w700)),
               Text(note ?? offer.cadence, style: const TextStyle(fontSize: 12.5, color: LookUpColors.grey)),
+              if (yearly) ...[
+                const SizedBox(height: 4),
+                Text(
+                  save == null ? '$trialDays days free' : '$trialDays days free · ${save[0].toLowerCase()}${save.substring(1)}',
+                  key: const Key('plan-trial'),
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: LookUpColors.good),
+                ),
+              ],
             ]),
           ),
         ),

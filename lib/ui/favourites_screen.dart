@@ -80,39 +80,57 @@ class FavouritesScreen extends ConsumerWidget {
     }
     final things = <int, Map<String, SkyThing>>{};
     final sorted = [...favourites]..sort((a, b) => (a.night ?? nightsAhead).compareTo(b.night ?? nightsAhead));
+    Widget row(FavouriteOutlook f) {
+      final night = f.night;
+      final thing = night == null
+          ? null
+          : things.putIfAbsent(night, () => skyThingsOf(nights[night], s!.latitude!, s.longitude!, catalog))[f.id];
+      final v = thing?.sighting?.verdict;
+      return ListRow(
+        key: Key('favourite-${f.id}'),
+        leading: glyphForId(f.id, dim: night == null),
+        title: skyName(f.id, catalog),
+        titleColor: night == null ? LookUpColors.grey : null,
+        // The section already says the night; the row says when and where.
+        subtitle: night == 0 ? favouriteWhen(f, nights[0]).replaceFirst('Tonight · b', 'B') : favouriteWhen(f, night == null ? null : nights[night]),
+        // Two lines, so the time and the direction are never what's cut off.
+        subtitleLines: 2,
+        trailing: night == 0 && v != null && thing?.whyNot == null
+            ? Container(width: 8, height: 8, decoration: BoxDecoration(shape: BoxShape.circle, color: verdictColor(v)))
+            : null,
+        chevron: night != null,
+        onTap: night == null
+            ? null
+            : night == 0 && thing != null
+            ? () => showObjectSheet(context, thing)
+            : () => openPlan(context, night: night),
+      );
+    }
+
+    // Grouped by when, like a list of plans: tonight, this week, later, and
+    // what isn't well placed in the next two weeks.
+    final groups = [
+      ('Tonight', sorted.where((f) => f.night == 0).toList(), true),
+      ('This week', sorted.where((f) => f.night != null && f.night! >= 1 && f.night! <= 6).toList(), false),
+      ('Later', sorted.where((f) => f.night != null && f.night! >= 7).toList(), false),
+      ('Not well placed soon', sorted.where((f) => f.night == null).toList(), false),
+    ];
+    final tonight = groups.first.$2.length;
     return PageScaffold(
       title: 'Your favourites',
-      subtitle: 'Soonest first',
+      subtitle: tonight == 0
+          ? 'None up tonight'
+          : tonight == sorted.length
+          ? (sorted.length == 1 ? 'Up tonight' : 'All ${sorted.length} up tonight')
+          : '$tonight of ${sorted.length} up tonight',
       children: [
-        GroupedList(
-          indent: 64,
-          children: [
-            for (final f in sorted)
-              () {
-                final night = f.night;
-                final thing = night == null
-                    ? null
-                    : things.putIfAbsent(
-                        night,
-                        () => skyThingsOf(nights[night], s!.latitude!, s.longitude!, catalog),
-                      )[f.id];
-                return ListRow(
-                  leading: glyphForId(f.id, dim: night == null),
-                  title: skyName(f.id, catalog),
-                  titleColor: night == null ? LookUpColors.grey : null,
-                  subtitle: favouriteWhen(f, night == null ? null : nights[night]),
-                  subtitleLines: 1,
-                  trailing: night == 0 ? const Pill('Tonight', dot: true, color: LookUpColors.good) : null,
-                  chevron: night != null,
-                  onTap: night == null
-                      ? null
-                      : night == 0 && thing != null
-                      ? () => showObjectSheet(context, thing)
-                      : () => openPlan(context, night: night),
-                );
-              }(),
-          ],
-        ),
+        for (final (i, (name, list, live)) in groups.where((g) => g.$2.isNotEmpty).indexed) ...[
+          Padding(
+            padding: EdgeInsets.fromLTRB(4, i == 0 ? 4 : 22, 4, 8),
+            child: Kicker(name, key: Key('favourites-$name'), color: live ? LookUpColors.good : LookUpColors.grey, live: live),
+          ),
+          GroupedList(indent: 64, children: [for (final f in list) row(f)]),
+        ],
         footnote,
       ],
     );

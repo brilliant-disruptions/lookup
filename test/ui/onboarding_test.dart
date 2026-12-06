@@ -244,6 +244,8 @@ void main() {
     await settle(t, 9);
     expect(find.byKey(const Key('first-look')), findsOneWidget);
     expect(find.text('Drag the sky. Follow Pip.'), findsOneWidget);
+    // How much is left, at a glance: the first of five steps.
+    expect(find.bySemanticsLabel('Step 1 of 5'), findsOneWidget);
     expect(find.byKey(const Key('first-look-catch')), findsNothing, reason: 'Pip waits at the edge until Jupiter is in the middle');
     await t.drag(find.byKey(const Key('first-look')), const Offset(690, 0));
     await settle(t, 8);

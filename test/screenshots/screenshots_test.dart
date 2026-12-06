@@ -49,6 +49,7 @@ import 'package:lookup/services/capture/practice_capture.dart';
 import 'package:lookup/ui/log_screen.dart';
 import 'package:lookup/ui/share_card.dart';
 import 'package:lookup/services/plus_service.dart';
+import 'package:in_app_purchase/in_app_purchase.dart' show ProductDetails;
 import 'dart:convert';
 import 'package:lookup/domain/finder/pointing.dart';
 import 'package:lookup/domain/log/year_review.dart';
@@ -760,6 +761,32 @@ void main() {
     );
     await shot(t, sheet, '6-paywall',
         settings: const LookUpSettings(latitude: 36.17, longitude: -86.78, placeName: 'Nashville', onboarded: true, firstBadgeShown: true));
+  });
+
+  // The same sheet with the store answering: the plans, and how the free week works.
+  testWidgets('paywall plans', (t) async {
+    final sheet = Scaffold(
+      body: Material(
+        color: const Color(0xFF0E0F11),
+        child: Padding(
+          padding: const EdgeInsets.only(top: 44),
+          // A store that answers, in a scope of its own (the app's says no).
+          child: ProviderScope(
+            overrides: [plusServiceProvider.overrideWithValue(_ShotPlus())],
+            child: PaywallSheet(reason: _events[2]),
+          ),
+        ),
+      ),
+    );
+    await mount(t, sheet,
+        settings: const LookUpSettings(latitude: 36.17, longitude: -86.78, placeName: 'Nashville', onboarded: true, firstBadgeShown: true));
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/6b-paywall-plans.png'));
+    // Down to how the free week works.
+    await t.drag(find.byType(SingleChildScrollView).first, const Offset(0, -420));
+    await t.pump(const Duration(milliseconds: 600));
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/6c-paywall-trial.png'));
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(minutes: 5));
   });
 
   testWidgets('settings', (t) async {
@@ -1648,3 +1675,20 @@ class _PipGuides extends StatelessWidget {
       ]);
 }
 
+
+
+/// A store that answers, for the paywall's plans.
+class _ShotPlus implements PlusService {
+  static PlusOffer _o(String id, String price, double raw) => PlusOffer(
+        id: id,
+        title: id,
+        price: price,
+        details: ProductDetails(id: id, title: id, description: '', price: price, rawPrice: raw, currencyCode: 'USD', currencySymbol: r'$'),
+      );
+  @override
+  Stream<String> get errors => const Stream.empty();
+  @override
+  Future<List<PlusOffer>> offers() async => [_o(PlusProducts.yearly, r'$29.99', 29.99), _o(PlusProducts.monthly, r'$5.99', 5.99)];
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}

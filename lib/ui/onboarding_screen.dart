@@ -26,6 +26,7 @@ import 'plus_perks.dart';
 import 'sky/sky_thing.dart';
 import 'sky/sky_track.dart';
 import 'theme.dart';
+import 'trial_timeline.dart';
 
 /// Follow Pip: onboarding teaches the app by doing it, on their own sky.
 ///
@@ -184,15 +185,37 @@ class _OnboardingState extends ConsumerState<OnboardingScreen> {
     await _done();
   }
 
+  /// The setting-up steps, counted in the bar at the top once their sky is
+  /// found. Not the wake-up, the place ask or the offer: the bar is for "how
+  /// much is left", and the offer isn't a step they have to take.
+  static const _counted = [_Step.sky, _Step.station, _Step.why, _Step.pick, _Step.ask];
+
   @override
   Widget build(BuildContext context) {
-    final page = _page();
+    final at = _counted.indexOf(_step);
+    final mq = MediaQuery.of(context);
+    final top = mq.padding.top;
+    // The preview's own row sits at the top; the page starts under it, so
+    // no page's words run under "Preview · nothing is saved".
+    final pageTop = top + (widget.preview ? 56 : 0);
+    Widget page = at < 0
+        ? _page()
+        : Stack(children: [
+            _page(),
+            Positioned(
+              top: pageTop + 4,
+              left: 24,
+              right: 24,
+              child: IgnorePointer(child: OnboardingProgress(step: at, of: _counted.length)),
+            ),
+          ]);
     if (!widget.preview) return page;
+    page = MediaQuery(data: mq.copyWith(padding: mq.padding.copyWith(top: pageTop)), child: page);
     // The preview says so, and can be left from any page.
     return Stack(children: [
       page,
       Positioned(
-        top: MediaQuery.paddingOf(context).top + 8,
+        top: top + 8,
         left: 16,
         right: 12,
         // Outside the page's Scaffold, so it brings its own Material for the text style.
@@ -1019,6 +1042,10 @@ class _OfferPageState extends ConsumerState<_OfferPage> {
                       ),
                     ],
                     const SizedBox(height: 18),
+                    const Kicker('How your free week works'),
+                    const SizedBox(height: 12),
+                    TrialTimeline(price: ref.watch(_yearlyPrice).value),
+                    const SizedBox(height: 18),
                     const Kicker('Also with LookUp+'),
                     const SizedBox(height: 8),
                     PlusPerkGrid(
@@ -1274,3 +1301,33 @@ Future<void> openIntroPreview(BuildContext context, WidgetRef ref) async {
   ));
 }
 
+
+
+/// "Step 2 of 5" as a row of short bars: the ones done and the one they're
+/// on lit, the rest faint. NYT-style: how much is left, at a glance.
+class OnboardingProgress extends StatelessWidget {
+  const OnboardingProgress({super.key, required this.step, required this.of});
+  final int step, of;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        key: const Key('onboarding-progress'),
+        label: 'Step ${step + 1} of $of',
+        child: Row(children: [
+          for (var i = 0; i < of; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            Expanded(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 320),
+                curve: Curves.easeOut,
+                height: 3,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(2),
+                  color: i <= step ? LookUpColors.white.withValues(alpha: i == step ? 0.9 : 0.55) : LookUpColors.white.withValues(alpha: 0.14),
+                ),
+              ),
+            ),
+          ],
+        ]),
+      );
+}
