@@ -11,6 +11,7 @@ import 'package:lookup/domain/sky/catalog.dart';
 import 'package:lookup/state/providers.dart';
 import 'package:lookup/state/sky_state.dart' show skyCatalogProvider;
 import 'package:lookup/ui/paywall_sheet.dart';
+import 'package:lookup/ui/plus_arrived.dart';
 import 'package:lookup/ui/theme.dart';
 
 class _Settings extends SettingsNotifier {
@@ -230,6 +231,12 @@ void main() {
     expect(find.byType(PaywallSheet), findsOneWidget);
 
     settings.becomePlus();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    // A moment of thanks first, then back where they were by itself.
+    expect(find.byKey(const Key('plus-arrived')), findsOneWidget);
+    expect(find.text('LookUp+ is on'), findsOneWidget);
+    await t.pump(plusArrivedStay);
     await t.pumpAndSettle();
     expect(find.byType(PaywallSheet), findsNothing);
     expect(find.text('where they were'), findsOneWidget);

@@ -7,9 +7,11 @@ import '../domain/finder/pointing.dart' show SkyDir;
 import '../domain/models/settings.dart';
 import '../domain/models/sky_event.dart';
 import '../domain/onboarding/first_look.dart';
+import '../domain/onboarding/sky_ready.dart';
 import '../domain/plus/plus_preview.dart';
 import '../domain/scheduling/alert_planner.dart';
 import '../domain/sky/catalog.dart';
+import '../domain/sky/skyglow.dart' show darknessForSqm;
 import '../services/plus_service.dart';
 import '../state/providers.dart';
 import '../state/sky_state.dart';
@@ -19,6 +21,7 @@ import 'kit/kit.dart';
 import 'onboarding/first_look_sky.dart';
 import 'onboarding/light_up.dart';
 import 'onboarding/offer_sky.dart';
+import 'onboarding/sky_ready_page.dart';
 import 'onboarding/twilight_slider.dart';
 import 'paywall_sheet.dart';
 import 'places_screen.dart';
@@ -54,7 +57,7 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 @visibleForTesting
 DateTime Function() onboardingClock = DateTime.now;
 
-enum _Step { wake, hello, noLocation, looking, sky, station, why, pick, ask, offer }
+enum _Step { wake, hello, noLocation, looking, sky, station, why, pick, ask, ready, offer }
 
 class _OnboardingState extends ConsumerState<OnboardingScreen> {
   _Step _step = _Step.wake;
@@ -145,18 +148,20 @@ class _OnboardingState extends ConsumerState<OnboardingScreen> {
       }
     }
     if (!mounted) return;
-    // Once, and never to someone who already has LookUp+: what LookUp+ would
-    // tap them for. Most trials start on day one; this is that moment.
+    // Then Pip shows what it got ready, from their own answers.
+    setState(() {
+      _busy = false;
+      _step = _Step.ready;
+    });
+  }
+
+  /// After "Your sky, ready": once, and never to someone who already has
+  /// LookUp+, what LookUp+ would tap them for. Most trials start on day
+  /// one; this is that moment.
+  Future<void> _afterReady() async {
     final s = await ref.read(settingsProvider.future);
-    if (widget.preview || (!s.isPlus && !s.trialOfferShown)) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _step = _Step.offer;
-        });
-      }
-      return;
-    }
+    if (!mounted) return;
+    if (widget.preview || (!s.isPlus && !s.trialOfferShown)) return _go(_Step.offer);
     await _done();
   }
 
@@ -257,8 +262,27 @@ class _OnboardingState extends ConsumerState<OnboardingScreen> {
         _Step.why => _WhyPage(onNext: () => _go(_Step.pick)),
         _Step.pick => _PickPage(onNext: () => _go(_Step.ask)),
         _Step.ask => _AskPage(busy: _busy, onFinish: _finish),
+        _Step.ready => _ReadyStep(onNext: _afterReady),
         _Step.offer => _OfferPage(onTry: () => _offer(tryIt: true), onNotNow: () => _offer(tryIt: false)),
       };
+}
+
+/// "Your sky, ready", from what they picked and their own sky.
+class _ReadyStep extends ConsumerWidget {
+  const _ReadyStep({required this.onNext});
+  final VoidCallback onNext;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(settingsProvider).value ?? const LookUpSettings();
+    final dark = ref.watch(darkSpotsProvider).value?.here;
+    final ready = SkyReady.of(
+      events: ref.watch(homeProvider).value?.events ?? const <SkyEvent>[],
+      settings: s,
+      now: onboardingClock().toUtc(),
+      darkness: dark == null ? null : darknessForSqm(dark),
+    );
+    return SkyReadyPage(ready: ready, place: s.placeName, onNext: onNext);
+  }
 }
 
 /// The words over a sky page: big and plain, shadowed so they read on stars.

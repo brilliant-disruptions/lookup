@@ -31,6 +31,9 @@ import 'package:lookup/ui/starter_card.dart';
 import 'package:lookup/ui/kit/kit.dart' show FloatingTabBar, PipMark, PipMood, SegmentedTabs, SkyBackdrop;
 import 'package:lookup/ui/kit/firefly_mark.dart' show fireflyGlow;
 import 'package:lookup/ui/onboarding_screen.dart';
+import 'package:lookup/ui/onboarding/sky_ready_page.dart';
+import 'package:lookup/ui/plus_arrived.dart';
+import 'package:lookup/domain/onboarding/sky_ready.dart';
 import 'package:lookup/ui/paywall_sheet.dart';
 import 'package:lookup/ui/demo.dart';
 import 'dart:math' as math;
@@ -785,6 +788,48 @@ void main() {
     await t.drag(find.byType(SingleChildScrollView).first, const Offset(0, -420));
     await t.pump(const Duration(milliseconds: 600));
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/6c-paywall-trial.png'));
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(minutes: 5));
+  });
+
+  // "Your sky, ready": Pip shows its work, then the summary from their answers.
+  testWidgets('sky ready', (t) async {
+    t.view.physicalSize = const Size(1179, 2556);
+    t.view.devicePixelRatio = 3;
+    addTearDown(t.view.reset);
+    final ready = SkyReady.of(
+      events: _events,
+      settings: const LookUpSettings(),
+      now: _now.toUtc(),
+      darkness: SkyDarkness.suburbs,
+    );
+    await t.pumpWidget(_app(SkyReadyPage(ready: ready, place: 'Nashville', onNext: () {})));
+    for (var i = 0; i < 19; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/41-sky-ready-1-work.png'));
+    for (var i = 0; i < 40; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/41-sky-ready-2-summary.png'));
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(minutes: 5));
+  });
+
+  // "LookUp+ is on": the thank-you after the store says yes.
+  testWidgets('plus arrived', (t) async {
+    final sheet = Scaffold(
+      body: Align(
+        alignment: Alignment.bottomCenter,
+        child: Material(
+          color: const Color(0xFF0E0F11),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          child: SafeArea(child: PlusArrived(onDone: () {})),
+        ),
+      ),
+    );
+    await mount(t, sheet);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/42-plus-arrived.png'));
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(minutes: 5));
   });

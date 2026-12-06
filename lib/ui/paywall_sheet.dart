@@ -18,6 +18,7 @@ import 'format.dart';
 import 'help.dart';
 import 'kit/kit.dart';
 import 'onboarding/offer_sky.dart';
+import 'plus_arrived.dart';
 import 'plus_perks.dart';
 import 'theme.dart';
 import 'trial_timeline.dart';
@@ -108,6 +109,9 @@ class _PaywallState extends ConsumerState<PaywallSheet> {
     });
   }
 
+  /// They've just become a subscriber (bought, or Restore found it).
+  bool _arrived = false;
+
   static const _notBought = 'That didn\'t go through, and you haven\'t been charged. You can try again.';
 
   void _loadOffers() {
@@ -138,8 +142,10 @@ class _PaywallState extends ConsumerState<PaywallSheet> {
     // their plan keeps it open.
     ref.listen(settingsProvider, (prev, next) {
       if (prev?.value == null) return; // settings still loading: not a change
-      if (!prev!.value!.isPlus && (next.value?.isPlus ?? false)) Navigator.of(context).maybePop();
+      if (!prev!.value!.isPlus && (next.value?.isPlus ?? false)) setState(() => _arrived = true);
     });
+    // The thank-you: a moment of "LookUp+ is on", then back where they were.
+    if (_arrived) return SafeArea(child: PlusArrived(onDone: () => Navigator.of(context).maybePop()));
     final settings = ref.watch(settingsProvider).value;
     final isPlus = settings?.isPlus ?? false;
     final lead = settings?.leadMinutes ?? 10;
