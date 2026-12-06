@@ -135,7 +135,11 @@ void main() {
   });
 
   testWidgets('the Moon: the zoom lens and a fast shutter go to the camera; numbers only in the detail line', (t) async {
-    final c = await open(t);
+    // A full Moon (26 Oct 2026): its exposure follows how much is lit, so
+    // the test can't read today's Moon. A crescent rightly gets longer.
+    final fullMoon = DateTime.utc(2026, 10, 26, 4);
+    expect(moonIllumination(fullMoon), greaterThan(0.95));
+    final c = await open(t, clock: () => fullMoon);
     expect(c.cam.starts, isNotEmpty);
     expect(c.cam.starts.last.lens, 'tele');
     expect(c.cam.starts.last.exposure!.shutterS, lessThan(1 / 250));
