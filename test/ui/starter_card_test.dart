@@ -1,6 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lookup/data/local_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:lookup/domain/log/sighting.dart';
 import 'package:lookup/domain/log/sky_log.dart';
 import 'package:lookup/domain/models/settings.dart';
@@ -72,7 +76,7 @@ final _night = NightPlan(
   darkness: SkyDarkness.suburbs,
 );
 
-Future<void> _mount(WidgetTester t, List<Sighting> log, {Widget? home}) async {
+Future<void> _mount(WidgetTester t, List<Sighting> log, {Widget? home, LocalStore? store}) async {
   t.view.physicalSize = const Size(1179, 3000);
   t.view.devicePixelRatio = 3;
   addTearDown(t.view.reset);
@@ -86,6 +90,7 @@ Future<void> _mount(WidgetTester t, List<Sighting> log, {Widget? home}) async {
         tonightSkyProvider.overrideWith((_) async => _night),
         skyCatalogProvider.overrideWith((_) async => SkyCatalog(stars: const [], constellations: const [])),
         alertsEnabledProvider.overrideWith((_) async => true),
+        if (store != null) storeProvider.overrideWithValue(store),
       ],
       child: MaterialApp(
         theme: buildLookUpTheme(),
@@ -214,6 +219,46 @@ void main() {
     expect(b.dx - a.dx, greaterThan(50));
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('a catch can be removed from its sheet, after saying what goes with it', (t) async {
+    SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
+    final store = LocalStore(SharedPreferencesAsync());
+    final catchAt = _now.subtract(const Duration(days: 2));
+    await t.runAsync(() => store.addFeedback(SeenFeedback(eventId: 'iss:1', seen: true, at: catchAt, type: SkyEventType.iss)));
+    await _mount(t, [Sighting(eventId: 'iss:1', seen: true, at: catchAt, type: SkyEventType.iss)], home: const LogScreen(), store: store);
+    for (var i = 0; i < 4; i++) {
+      await t.pump(const Duration(milliseconds: 200));
+    }
+    await t.ensureVisible(find.byKey(const Key('catch-iss:1')));
+    await t.tap(find.byKey(const Key('catch-iss:1')));
+    await t.pumpAndSettle();
+    // Asked first, never removed on one tap.
+    await t.ensureVisible(find.byKey(const Key('remove-catch')));
+    await t.tap(find.byKey(const Key('remove-catch')));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(find.text('Remove this catch?'), findsOneWidget);
+    expect(find.text('Its picture stays in your Photos, in the LookUp album.'), findsOneWidget);
+    expect(find.text('Station spotter comes off.'), findsOneWidget);
+    // Keep it puts things back as they were.
+    await t.tap(find.byKey(const Key('remove-catch-keep')));
+    await t.pumpAndSettle();
+    expect(find.text('Remove this catch?'), findsNothing);
+    expect((await t.runAsync(store.loadFeedback))!, hasLength(1));
+    // Remove takes it out, closes the sheet and says so.
+    await t.tap(find.byKey(const Key('remove-catch')));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('remove-catch-yes')));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect((await t.runAsync(store.loadFeedback))!, isEmpty);
+    expect(await t.runAsync(store.removedCatches), {'iss:1'});
+    expect(find.text('Removed from your Log.'), findsOneWidget);
+    expect(find.byKey(const Key('remove-catch-confirm')), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 5));
   });
 
   testWidgets('a new user gets three things to find, with tonight\'s flagged', (t) async {

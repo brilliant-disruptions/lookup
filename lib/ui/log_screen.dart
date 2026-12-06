@@ -15,6 +15,7 @@ import 'settings_screen.dart';
 import 'starter_card.dart';
 import '../domain/log/checklist.dart';
 import '../domain/log/log_order.dart';
+import '../domain/log/remove_catch.dart';
 import '../state/sky_state.dart';
 import 'sky/sky_thing.dart';
 import 'theme.dart';
@@ -676,6 +677,30 @@ class _SightingSheetState extends ConsumerState<_SightingSheet> {
   late String? _photo = widget.s.photo;
   late String? _asset = widget.s.photoAsset;
 
+  /// Asking "Remove this catch?": what it costs in patches, once worked out.
+  List<String>? _costs;
+  bool _removing = false;
+
+  Future<void> _askRemove() async {
+    final store = ref.read(storeProvider);
+    final all = [for (final f in await store.loadFeedback()) f.toSighting()];
+    final onboardedAt = ref.read(settingsProvider).value?.onboardedAt;
+    final costs = removalCosts(all, widget.s.eventId, onboardedAt: onboardedAt);
+    if (mounted) setState(() => _costs = costs);
+  }
+
+  Future<void> _remove() async {
+    setState(() => _removing = true);
+    final gone = await ref.read(storeProvider).removeCatch(widget.s.eventId);
+    // LookUp's own copy goes; the picture in their Photos stays theirs.
+    if (gone?.photo != null) await const PhotoStore().delete(gone!.photo!);
+    ref.invalidate(skyLogProvider);
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.of(context).pop();
+    messenger.showSnackBar(const SnackBar(content: Text('Removed from your Log.')));
+  }
+
   Future<void> _pick() async {
     try {
       final name = await const PhotoStore().pickFor(widget.s.eventId);
@@ -723,8 +748,73 @@ class _SightingSheetState extends ConsumerState<_SightingSheet> {
             icon: const Icon(Icons.add_a_photo_rounded),
             label: Text(_photo == null ? 'Add your photo' : 'Replace photo'),
           ),
+          const SizedBox(height: 18),
+          if (_costs == null)
+            Center(
+              child: TextButton(
+                key: const Key('remove-catch'),
+                onPressed: _askRemove,
+                style: TextButton.styleFrom(foregroundColor: LookUpColors.grey),
+                child: const Text('Remove from Log'),
+              ),
+            )
+          else
+            _RemoveCatch(
+              costs: _costs!,
+              onlyInLookUp: _asset == null && _photo != null,
+              busy: _removing,
+              onRemove: _remove,
+              onKeep: () => setState(() => _costs = null),
+            ),
         ]),
       ),
+    );
+  }
+}
+
+/// "Remove this catch?", in the catch's own sheet: what goes with it (its
+/// patches, LookUp's copy of the picture) and what stays (the picture in
+/// their Photos), then Remove or Keep it.
+class _RemoveCatch extends StatelessWidget {
+  const _RemoveCatch({required this.costs, required this.onlyInLookUp, required this.busy, required this.onRemove, required this.onKeep});
+  final List<String> costs;
+  final bool onlyInLookUp, busy;
+  final VoidCallback onRemove, onKeep;
+
+  @override
+  Widget build(BuildContext context) {
+    const line = TextStyle(fontSize: 14, color: LookUpColors.grey, height: 1.35);
+    return Container(
+      key: const Key('remove-catch-confirm'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: LookUpColors.panelRaised,
+        borderRadius: BorderRadius.circular(Radii.md),
+        border: Border.all(color: LookUpColors.line),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('Remove this catch?', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        Text(
+            onlyInLookUp
+                ? 'Its picture is only kept in LookUp, so it goes too.'
+                : 'Its picture stays in your Photos, in the LookUp album.',
+            style: line),
+        for (final c in costs) ...[const SizedBox(height: 4), Text('$c.', style: line)],
+        const SizedBox(height: 14),
+        Row(children: [
+          Expanded(child: OutlinedButton(key: const Key('remove-catch-keep'), onPressed: busy ? null : onKeep, child: const Text('Keep it'))),
+          const SizedBox(width: 10),
+          Expanded(
+            child: FilledButton(
+              key: const Key('remove-catch-yes'),
+              onPressed: busy ? null : onRemove,
+              style: FilledButton.styleFrom(backgroundColor: LookUpColors.red, foregroundColor: LookUpColors.black),
+              child: const Text('Remove'),
+            ),
+          ),
+        ]),
+      ]),
     );
   }
 }

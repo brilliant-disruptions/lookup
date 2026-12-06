@@ -77,4 +77,20 @@ void main() {
     await store.setPhoto('iss:missing', 'x.jpg'); // no sighting: ignored
     expect(await store.loadFeedback(), hasLength(1));
   });
+
+  test('a catch they remove leaves the Log and is remembered; catching it again brings it back', () async {
+    final store = LocalStore(SharedPreferencesAsync());
+    final t = DateTime.utc(2026, 10, 22);
+    await store.addFeedback(SeenFeedback(eventId: 'iss:a', seen: true, at: t, type: SkyEventType.iss));
+    await store.addFeedback(SeenFeedback(eventId: 'iss:b', seen: true, at: t, type: SkyEventType.iss));
+    final gone = await store.removeCatch('iss:a');
+    expect(gone?.eventId, 'iss:a');
+    expect([for (final f in await store.loadFeedback()) f.eventId], ['iss:b']);
+    expect(await store.removedCatches(), {'iss:a'});
+    expect(await store.removeCatch('iss:zzz'), isNull);
+    // Caught again: it's theirs again, and no longer held back from a restore.
+    await store.addFeedback(SeenFeedback(eventId: 'iss:a', seen: true, at: t.add(const Duration(days: 1)), type: SkyEventType.iss));
+    expect(await store.removedCatches(), isEmpty);
+    expect(await store.loadFeedback(), hasLength(2));
+  });
 }

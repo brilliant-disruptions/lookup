@@ -100,7 +100,8 @@ Future<SavedPicture> keepCatch(
 Future<int> restoreCatches(WidgetRef ref) async {
   final lib = ref.read(photoLibraryProvider);
   final store = ref.read(storeProvider);
-  final have = {for (final f in await store.loadFeedback()) f.eventId};
+  // Ones already in the Log, and ones they took out of it.
+  final have = {for (final f in await store.loadFeedback()) f.eventId, ...await store.removedCatches()};
   final found = restorable(await lib.albumCatches(), have);
   for (final (:sighting, :assetId) in found) {
     final s = sighting;
