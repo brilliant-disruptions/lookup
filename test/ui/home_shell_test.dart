@@ -285,6 +285,47 @@ void main() {
     await t.pump(const Duration(minutes: 1));
   });
 
+  testWidgets('Explore: search and another time are one tap away, with no scrolling on a small phone', (t) async {
+    await pump(t);
+    t.view.physicalSize = const Size(1125, 2001); // 375×667, the owner's phone
+    await t.tap(find.descendant(of: find.byType(FloatingTabBar), matching: find.text('Explore')));
+    await t.pump(const Duration(seconds: 1));
+    await t.pump();
+    // Both are on screen as Explore opens.
+    final chip = find.byKey(const Key('sky-time-chip'));
+    expect(find.byKey(const Key('explore-search')).hitTestable(), findsOneWidget);
+    expect(chip.hitTestable(), findsOneWidget, reason: 'the Live line is the way to another time');
+    expect(find.byKey(const ValueKey('day-forward')), findsNothing, reason: 'the slider waits to be asked for');
+
+    // The Live line opens the slider under this map; moving it changes the time shown.
+    await t.tap(chip);
+    await t.pump(const Duration(milliseconds: 300));
+    final slider = find.descendant(of: find.byType(SkyScreen), matching: find.byType(Slider));
+    expect(slider, findsOneWidget);
+    expect(find.byType(MoreSkyScreen), findsNothing, reason: 'no page in between');
+    t.widget<Slider>(slider).onChanged!(120);
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('in 2 h'), findsOneWidget);
+    expect(find.byKey(const Key('sky-back-to-live')), findsOneWidget);
+    // Closing it puts the map back on now.
+    await t.ensureVisible(chip);
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(chip);
+    await t.pump(const Duration(milliseconds: 300));
+    expect(slider, findsNothing);
+    expect(find.textContaining('in 2 h'), findsNothing);
+
+    // Search opens Find something with the keyboard up.
+    await t.tap(find.byKey(const Key('explore-search')));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    final field = find.byKey(const Key('sky-search'));
+    expect(field, findsOneWidget);
+    expect(t.widget<TextField>(field).autofocus, isTrue);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(minutes: 1));
+  });
+
   testWidgets('every tab has the Settings gear, and it opens Settings', (t) async {
     await pump(t);
     Finder tab(String label) => find.descendant(of: find.byType(FloatingTabBar), matching: find.text(label));
