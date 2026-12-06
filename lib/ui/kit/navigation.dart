@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -58,15 +60,17 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
            maxScaleFactor: 1.2,
            child: SizedBox(
             height: height,
-            child: Row(children: [
+            child: LayoutBuilder(builder: (context, box) => Row(children: [
               const SizedBox(width: 20),
               // The title keeps its width where it can; a long place name
-              // shrinks first. (Flexible, so a narrow phone with large text
-              // shortens the title instead of overflowing the bar.)
+              // shrinks first. On a narrow phone with large text (or four
+              // things in the bar, as on Explore) the title gives way rather
+              // than overflow, leaving the place at least its pin.
               Flexible(
                 flex: 0,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 220),
+                  constraints: BoxConstraints(
+                      maxWidth: min(220.0, max(0.0, box.maxWidth - 20 - 12 - 40 - 16 - actions.length * 46.0))),
                   child: Semantics(
                     header: true,
                     child: DefaultTextStyle.merge(
@@ -86,7 +90,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
               ),
               for (final a in actions) ...[const SizedBox(width: 8), a],
               const SizedBox(width: 16),
-            ]),
+            ])),
            ),
           ),
         ),

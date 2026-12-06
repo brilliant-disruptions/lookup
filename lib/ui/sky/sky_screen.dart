@@ -31,7 +31,8 @@ import 'up_tonight.dart';
 
 /// Which of Explore's pages this is.
 enum SkyMode {
-  /// The tab: what to look for tonight, the live map, and a row to the rest.
+  /// The tab: what to look for tonight, the live map with search in the
+  /// header and time on its Live line, and a row to the rest.
   simple,
 
   /// "Find something": the Moon and everything worth finding (planets,
@@ -45,11 +46,16 @@ enum SkyMode {
 
 /// Explore. The tab opens simple: the few things worth looking for tonight
 /// (`UpTonightCard`, "Show me" on whatever is up now), the live map, and one
-/// row, "More of the sky" (`MoreSkyScreen`), which asks what you'd like to do
-/// and sends you to one job at a time: [SkyMode.browse] or [SkyMode.time].
+/// row, "More of the sky" (`MoreSkyScreen`). The two jobs people come for are
+/// one tap away without scrolling: the header's search button opens
+/// [SkyMode.browse] with the keyboard up, and the Live line under the map
+/// opens the time slider in place, moving this map through the night.
 class SkyScreen extends ConsumerStatefulWidget {
-  const SkyScreen({super.key, this.mode = SkyMode.simple});
+  const SkyScreen({super.key, this.mode = SkyMode.simple, this.focusSearch = false});
   final SkyMode mode;
+
+  /// [SkyMode.browse] opened from the search button: the field takes focus.
+  final bool focusSearch;
   @override
   ConsumerState<SkyScreen> createState() => _SkyScreenState();
 }
@@ -64,6 +70,7 @@ class _SkyScreenState extends ConsumerState<SkyScreen> {
   @override
   void dispose() {
     _search.dispose();
+    _list.dispose();
     super.dispose();
   }
 
@@ -71,6 +78,36 @@ class _SkyScreenState extends ConsumerState<SkyScreen> {
 
   /// The round whole-sky map instead of the horizon view.
   bool _whole = false;
+
+  /// The tab's time slider, opened from the Live line under the map.
+  bool _timeOpen = false;
+
+  final _list = ScrollController();
+  final _timeKey = GlobalKey();
+
+  /// The opened slider, scrolled up out from under the tab bar.
+  void _revealTime() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        final box = _timeKey.currentContext?.findRenderObject() as RenderBox?;
+        if (box == null || !_list.hasClients || !mounted) return;
+        final bottom = box.localToGlobal(Offset(0, box.size.height)).dy;
+        final over = bottom - (MediaQuery.sizeOf(context).height - tabBarClearance(context)) + 8;
+        if (over > 0) {
+          _list.animateTo((_list.offset + over).clamp(0.0, _list.position.maxScrollExtent),
+              duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic);
+        }
+      });
+
+  void _toggleTime() => setState(() {
+        if (!_timeOpen) _revealTime();
+        if (_timeOpen) {
+          // Closing it puts the map back on now: a closed slider never hides
+          // that the map shows another time.
+          _anchor = null;
+          _minutes = 0;
+          _selected = null;
+        }
+        _timeOpen = !_timeOpen;
+      });
 
   /// Where the map is in time: a fixed moment once you jump (day steps, a
   /// picked date, a famous night), otherwise now; plus up to 12 hours either
@@ -179,6 +216,13 @@ class _SkyScreenState extends ConsumerState<SkyScreen> {
         onPlaceTap: () => openPlaces(context),
         actions: [
           CircleButton(
+            key: const Key('explore-search'),
+            tooltip: 'Search the sky',
+            icon: Icons.search_rounded,
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute<void>(builder: (_) => const SkyScreen(mode: SkyMode.browse, focusSearch: true))),
+          ),
+          CircleButton(
             tooltip: 'Sky through your camera',
             icon: Icons.photo_camera_rounded,
             onPressed: _openCamera,
@@ -234,6 +278,7 @@ class _SkyScreenState extends ConsumerState<SkyScreen> {
           final list = switch (_tab) { 0 => planets, 1 => cons, _ => shows };
           if (!full) {
             return ListView(
+              controller: _list,
               padding: EdgeInsets.fromLTRB(16, top + 8, 16, tabBarClearance(context)),
               children: [
                 Rise(
@@ -250,6 +295,10 @@ class _SkyScreenState extends ConsumerState<SkyScreen> {
                 Rise(
                   index: 1,
                   child: SkyPanorama(
+                    // Sized so the Live line (the way to another time) sits
+                    // above the tab bar without scrolling, even at 375×667.
+                    height: (MediaQuery.sizeOf(context).height - top - 8 - _upTonightH - 14 - _liveLineH - tabBarClearance(context))
+                        .clamp(300.0, 532.0),
                     time: at,
                     lat: lat,
                     lon: lon,
@@ -266,22 +315,40 @@ class _SkyScreenState extends ConsumerState<SkyScreen> {
                 Center(
                   child: Padding(
                     padding: const EdgeInsets.only(top: 6),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      const Kicker('Live', color: LookUpColors.good, live: true),
-                      Flexible(
-                        child: Text('  ${fmtTime(now.toUtc())} · tap anything to open it',
-                            maxLines: 1, overflow: TextOverflow.ellipsis, style: numeric(size: 13, color: LookUpColors.grey)),
-                      ),
-                    ]),
+                    child: _TimeChip(
+                      open: _timeOpen,
+                      live: !later,
+                      words: later
+                          ? '${fmtSkyMoment(at.toUtc(), lon)}${offset.inMinutes.abs() < 24 * 60 ? ' · ${_offsetWord(offset)}' : ''}'
+                          : _timeOpen
+                              ? fmtTime(now.toUtc())
+                              : '${fmtTime(now.toUtc())} · tap anything to open it',
+                      onTap: _toggleTime,
+                    ),
                   ),
                 ),
+                if (_timeOpen)
+                  _TimeTravel(
+                    key: _timeKey,
+                    minutes: _minutes,
+                    onMinutes: (m) => setState(() => _minutes = m),
+                    onStep: (d) => _step(now, d),
+                    canBack: _canStep(now, -1),
+                    canForward: _canStep(now, 1),
+                    live: !later,
+                    onBackToLive: later ? _backToNow : null,
+                    onPickDate: null,
+                    skyThen: skyThen,
+                    at: at,
+                    lon: lon,
+                  ),
                 const SizedBox(height: 16),
                 GroupedList(indent: 64, children: [
                   ListRow(
                     key: const Key('more-of-the-sky'),
                     leading: const EventGlyph(icon: Icons.travel_explore_rounded, color: LookUpColors.blue),
                     title: 'More of the sky',
-                    subtitle: 'Find a planet or constellation, see another time, check the clouds',
+                    subtitle: 'Browse planets and constellations, the whole-sky map, tonight\'s clouds',
                     chevron: true,
                     onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MoreSkyScreen())),
                   ),
@@ -303,7 +370,8 @@ class _SkyScreenState extends ConsumerState<SkyScreen> {
               null => null,
             };
             final searchField = [
-              SkySearchField(controller: _search, onChanged: (q) => setState(() => _query = q)),
+              SkySearchField(
+                  controller: _search, autofocus: widget.focusSearch, onChanged: (q) => setState(() => _query = q)),
               if (!searching)
                 SkySearchTry(
                   names: [
@@ -475,6 +543,10 @@ class _SkyScreenState extends ConsumerState<SkyScreen> {
   }
 }
 
+/// Room kept on the tab for the closed "Up tonight" card and the Live line
+/// under the map, when sizing the map to the screen.
+const _upTonightH = 84.0, _liveLineH = 46.0;
+
 /// "in 45 min", "in 7 h 30 min", "3 h ago".
 String _offsetWord(Duration d) {
   final total = d.inMinutes.abs(), h = total ~/ 60, m = total % 60;
@@ -523,17 +595,59 @@ class _LiveButton extends StatelessWidget {
   }
 }
 
+/// The tab's Live line as a button: "● Live 9:44 PM ⌃" opens the time
+/// slider under the map, and once you've moved it says the time the map
+/// shows. A chevron says it opens; it closes back to live.
+class _TimeChip extends StatelessWidget {
+  const _TimeChip({required this.open, required this.live, required this.words, required this.onTap});
+  final bool open, live;
+  final String words;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: open ? 'Close the time slider, back to live' : 'See another time. Now: $words',
+      excludeSemantics: true,
+      child: Material(
+        color: LookUpColors.blue.withValues(alpha: open ? 0.14 : 0.07),
+        shape: StadiumBorder(side: BorderSide(color: LookUpColors.blue.withValues(alpha: open ? 0.45 : 0.25))),
+        child: InkWell(
+          key: const Key('sky-time-chip'),
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Kicker('Live', color: live ? LookUpColors.good : LookUpColors.blue, live: live),
+              Flexible(
+                child: Text('  $words',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: numeric(size: 13, color: LookUpColors.grey)),
+              ),
+              const SizedBox(width: 4),
+              Icon(open ? Icons.expand_more_rounded : Icons.expand_less_rounded, size: 18, color: LookUpColors.blue),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Move the map through time: the slider for tonight ("cloudy now, but
 /// clear at 3 AM: will Saturn be up then?"), a day at a time either way, or
 /// any night, famous ones included. Says the
 /// forecast sky when there is one.
 class _TimeTravel extends StatelessWidget {
   const _TimeTravel({
+    super.key,
     required this.minutes,
     required this.onMinutes,
     required this.onStep,
     required this.live,
     required this.onPickDate,
+    this.onBackToLive,
     this.canBack = true,
     this.canForward = true,
     required this.at,
@@ -546,6 +660,10 @@ class _TimeTravel extends StatelessWidget {
   final bool live;
   /// Null hides "Any night" (while the sky through history is hidden).
   final VoidCallback? onPickDate;
+
+  /// "Back to live" under the slider, on the tab (where there's no Live
+  /// button beside the time); null hides it.
+  final VoidCallback? onBackToLive;
   final bool canBack, canForward;
   final DateTime at;
   final double lon;
@@ -590,6 +708,15 @@ class _TimeTravel extends StatelessWidget {
             icon: const Icon(Icons.chevron_right_rounded),
           ),
         ]),
+        if (onBackToLive != null)
+          Center(
+            child: TextButton.icon(
+              key: const Key('sky-back-to-live'),
+              onPressed: onBackToLive,
+              icon: const Icon(Icons.my_location_rounded, size: 16),
+              label: const Text('Back to live', style: small),
+            ),
+          ),
         if (onPickDate != null)
           Center(
             child: TextButton.icon(

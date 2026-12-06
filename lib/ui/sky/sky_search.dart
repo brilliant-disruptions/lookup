@@ -16,8 +16,11 @@ import 'sky_thing.dart';
 /// The field. Rounded and dark like the rest of the page, with a clear
 /// button once something's typed.
 class SkySearchField extends StatelessWidget {
-  const SkySearchField({super.key, required this.controller, required this.onChanged});
+  const SkySearchField({super.key, required this.controller, required this.onChanged, this.autofocus = false});
   final TextEditingController controller;
+
+  /// Keyboard up on arrival (from Explore's search button).
+  final bool autofocus;
   final ValueChanged<String> onChanged;
 
   static const fieldKey = Key('sky-search');
@@ -29,6 +32,7 @@ class SkySearchField extends StatelessWidget {
           key: fieldKey,
           controller: controller,
           onChanged: onChanged,
+          autofocus: autofocus,
           textInputAction: TextInputAction.search,
           autocorrect: false,
           style: const TextStyle(fontSize: 16, color: LookUpColors.white),
