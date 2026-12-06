@@ -106,4 +106,25 @@ void main() {
     // Nothing in the way: just beneath, as before.
     expect(placeStarName(star, size, []), star + const Offset(0, 12));
   });
+  test('two stars on one dot get one name, and close names never overlap', () {
+    const size = Size(80, 12);
+    // Rigil Kentaurus and Toliman: a few seconds of arc apart, one dot.
+    const rigil = Offset(200, 300);
+    final names = placeStarNames([
+      (name: 'Rigil Kentaurus', star: rigil, size: size),
+      (name: 'Toliman', star: rigil + const Offset(1, 0), size: size),
+    ], []);
+    expect(names.map((n) => n.name), ['Rigil Kentaurus'], reason: 'the brighter is named, once');
+
+    // Separate dots whose names would collide: the second steps above,
+    // and the two boxes stay apart.
+    final taken = <Rect>[];
+    final pair = placeStarNames([
+      (name: 'Hadar', star: const Offset(100, 100), size: size),
+      (name: 'Mimosa', star: const Offset(130, 104), size: size),
+    ], taken);
+    expect(pair, hasLength(2));
+    final boxes = [for (final n in pair) Rect.fromCenter(center: n.at, width: size.width, height: size.height)];
+    expect(boxes[0].overlaps(boxes[1]), isFalse);
+  });
 }

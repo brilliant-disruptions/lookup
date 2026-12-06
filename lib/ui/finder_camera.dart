@@ -361,14 +361,29 @@ class SkyOverlayPainter extends CustomPainter {
           if (o != null) plainNames.add((con.name, o));
         }
       }
+      // Planets and the Moon (drawn below) keep their names where they are;
+      // star and constellation names step around them and their discs.
+      final markRects = [
+        for (final m in marks)
+          if (_at(size, m.d) case final o?) ...[
+            Rect.fromCircle(center: o, radius: 10),
+            Rect.fromCenter(center: o + const Offset(0, 18), width: _measureLabel(m.label, 12).width, height: 16),
+          ],
+      ];
       final dot = Paint()..color = Colors.white.withValues(alpha: back);
+      final starNames = <({String name, Offset star, Size size})>[];
       for (final st in cat.stars) {
         if (st.mag > 4) break; // brightest first
         final o = eq(st.raDeg, st.decDeg);
         if (o == null) continue;
         canvas.drawCircle(o, (3.0 - 0.5 * st.mag).clamp(0.8, 3.6), dot);
-        if (st.name != null && st.mag < 1.5) _label(canvas, st.name!, o + const Offset(0, 12), Colors.white70, 10);
+        if (st.name != null && st.mag < 1.5) starNames.add((name: st.name!, star: o, size: _measureLabel(st.name!, 10)));
       }
+      final starTaken = [...markRects];
+      for (final n in placeStarNames(starNames, starTaken)) {
+        _label(canvas, n.name, n.at, Colors.white70, 10);
+      }
+      final starRects = starTaken.skip(markRects.length).toList();
 
       // The lit constellation over everything: glowing lines, its stars
       // brought forward, gently twinkling.
@@ -400,16 +415,7 @@ class SkyOverlayPainter extends CustomPainter {
             bounds: Offset.zero & size);
         if (at != null) litNames.add(at);
       }
-      // Planets and the Moon (drawn below) keep their names where they are;
-      // constellation names step around them and their discs.
-      final taken = [
-        ...litNames,
-        for (final m in marks)
-          if (_at(size, m.d) case final o?) ...[
-            Rect.fromCircle(center: o, radius: 10),
-            Rect.fromCenter(center: o + const Offset(0, 18), width: _measureLabel(m.label, 12).width, height: 16),
-          ],
-      ];
+      final taken = [...litNames, ...markRects, ...starRects];
       for (final (name, o) in plainNames) {
         final at = placeLabel(o, _measureLabel(name, 11), taken);
         if (at != null) _label(canvas, name, at, Colors.white.withValues(alpha: 0.55), 11);

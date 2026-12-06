@@ -194,6 +194,28 @@ Offset? placeLabel(Offset at, Size size, List<Rect> taken) {
 Offset? placeStarName(Offset star, Size size, List<Rect> taken) =>
     _firstClear([star + const Offset(0, 12), star - const Offset(0, 12)], size, taken);
 
+/// How close two stars' dots can be before only the brighter is named
+/// (Rigil Kentaurus and Toliman are one dot at sky-camera scale).
+const starNameMergePx = 8.0;
+
+/// Names for bright stars, given brightest first: each by [placeStarName],
+/// so none sits on another or on anything already in [taken]. A star
+/// whose dot is within [starNameMergePx] of one already named stays
+/// unnamed: two names on one dot read as neither.
+List<({String name, Offset at})> placeStarNames(
+    Iterable<({String name, Offset star, Size size})> stars, List<Rect> taken) {
+  final named = <Offset>[];
+  final out = <({String name, Offset at})>[];
+  for (final s in stars) {
+    if (named.any((o) => (o - s.star).distance < starNameMergePx)) continue;
+    final at = placeStarName(s.star, s.size, taken);
+    if (at == null) continue;
+    named.add(s.star);
+    out.add((name: s.name, at: at));
+  }
+  return out;
+}
+
 /// A planet's or the Moon's name, [gap] beneath its centre; else above it,
 /// else further down. Bodies are what people look for, so the name is
 /// always drawn: when nowhere is clear it goes beneath anyway. Place these
