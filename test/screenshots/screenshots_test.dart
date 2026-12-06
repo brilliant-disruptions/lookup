@@ -282,7 +282,7 @@ Future<void> _loadFonts() async {
 
 Widget _app(Widget home, {LookUpSettings settings = const LookUpSettings(
   latitude: 36.17, longitude: -86.78, placeName: 'Nashville', onboarded: true, firstBadgeShown: true, isPlus: true, toured: true,
-  favourites: ['planet:saturn', 'm31', 'con:Ori', 'planet:venus']), List<Override> extra = const []}) {
+  favourites: ['planet:saturn', 'm31', 'con:Ori', 'planet:venus']), List<Override> extra = const [], SkyLog? log}) {
   final base = LookUpApp.theme;
   final theme = base.copyWith(
     textTheme: base.textTheme.apply(fontFamilyFallback: const ['Noto Color Emoji']),
@@ -295,7 +295,7 @@ Widget _app(Widget home, {LookUpSettings settings = const LookUpSettings(
       clockProvider.overrideWith((_) => Stream.value(_now)),
       plusServiceProvider.overrideWithValue(_FakePlus()),
       refreshServiceProvider.overrideWithValue(_Refresh()),
-      skyLogProvider.overrideWith((_) async => _log),
+      skyLogProvider.overrideWith((_) async => log ?? _log),
       yearReviewProvider.overrideWith((_) async => YearReview.from(_sightings, _now.year, utcOffsetMinutes: _now.timeZoneOffset.inMinutes)),
       crewProvider.overrideWith((_) async => {
             Station.iss: const [
@@ -428,11 +428,11 @@ void main() {
     await _loadFonts();
   });
 
-  Future<void> mount(WidgetTester tester, Widget w, {LookUpSettings? settings, List<Override> extra = const []}) async {
+  Future<void> mount(WidgetTester tester, Widget w, {LookUpSettings? settings, List<Override> extra = const [], SkyLog? log}) async {
     tester.view.physicalSize = const Size(1179, 2556); // iPhone 15 Pro
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(settings == null ? _app(w, extra: extra) : _app(w, settings: settings, extra: extra));
+    await tester.pumpWidget(settings == null ? _app(w, extra: extra, log: log) : _app(w, settings: settings, extra: extra, log: log));
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 900)); // let staggered rises settle
@@ -594,6 +594,34 @@ void main() {
       ),
       '24-caught-it',
       settings: _london));
+
+  // A secret patch: under cloud with its riddle, half rubbed, then open.
+  testWidgets('secret patch', (t) async {
+    final pass = _londonPass();
+    final log = SkyLog.from([
+      Sighting(eventId: 'iss:earlier', seen: true, at: pass.start.subtract(const Duration(minutes: 1)), type: SkyEventType.iss),
+      Sighting(eventId: pass.id, seen: true, at: pass.start, type: SkyEventType.iss),
+    ]);
+    await mount(t, CaughtItScreen(event: pass, animate: false), settings: _london, log: log);
+    final clouds = find.byKey(const Key('secret-clouds-double-night'));
+    await t.ensureVisible(clouds);
+    await t.pump(const Duration(milliseconds: 300));
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/24b-secret-clouds.png'));
+    final box = t.getRect(clouds);
+    final g = await t.startGesture(box.topLeft + const Offset(30, 50));
+    await g.moveTo(box.topLeft + const Offset(95, 40));
+    await t.pump();
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/24c-secret-rubbing.png'));
+    await g.up();
+    await t.tap(clouds);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/24d-secret-parting.png'));
+    await t.pump(const Duration(seconds: 2));
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/24e-secret-open.png'));
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(minutes: 5));
+  });
 
   testWidgets('starter sky', (t) => shot(
       t,
