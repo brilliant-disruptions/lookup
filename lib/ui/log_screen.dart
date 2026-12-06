@@ -40,6 +40,9 @@ class _LogScreenState extends ConsumerState<LogScreen> {
   /// Seen opens on the newest few pictures; "See all" shows every catch.
   bool _allCatches = false;
 
+  /// The newest pictures start as a pile; a tap spreads them into a grid.
+  bool _spread = false;
+
   /// "Still to catch" opens on its soonest few; the rest wait to be asked for.
   bool _allToCatch = false;
 
@@ -135,27 +138,36 @@ class _LogScreenState extends ConsumerState<LogScreen> {
           padding: const EdgeInsets.fromLTRB(4, 0, 0, 6),
           child: Row(children: [
             const Expanded(child: Kicker('Your catches', color: LookUpColors.blue)),
-            if (l.seen.length > _firstPictures)
-              TextButton(
-                key: const Key('log-all-catches'),
-                onPressed: () => setState(() => _allCatches = !_allCatches),
-                child: Text(_allCatches ? 'Show fewer' : 'See all ${l.seen.length}'),
+            if (_allCatches)
+              TextButton(key: const Key('log-all-catches'), onPressed: () => setState(() => _allCatches = false), child: const Text('Show fewer'))
+            else if (_spread && pictures.length > 1)
+              TextButton(key: const Key('log-stack'), onPressed: () => setState(() => _spread = false), child: const Text('Stack'))
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                child: Text('${l.seen.length} caught', style: const TextStyle(fontSize: 13, color: LookUpColors.grey)),
               ),
           ]),
         ),
         if (_allCatches)
           _CatchWall(catches: pictures, onOpen: (s) => _showSighting(context, ref, s))
-        else
-          GridView.count(
+        else ...[
+          _CatchStack(
             key: const Key('catch-wall'),
-            crossAxisCount: 3,
-            shrinkWrap: true,
-            padding: EdgeInsets.zero,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 6,
-            crossAxisSpacing: 6,
-            children: [for (final s in pictures) _CatchTile(s: s, onTap: () => _showSighting(context, ref, s))],
+            catches: pictures,
+            spread: _spread || pictures.length < 2,
+            onSpread: () => setState(() => _spread = true),
+            onOpen: (s) => _showSighting(context, ref, s),
           ),
+          if (_spread && l.seen.length > _firstPictures)
+            Center(
+              child: TextButton(
+                key: const Key('log-all-catches'),
+                onPressed: () => setState(() => _allCatches = true),
+                child: Text('See all ${l.seen.length} by month'),
+              ),
+            ),
+        ],
         if (_allCatches && l.seen.length > _shown)
           TextButton(
             key: const Key('log-more'),
@@ -428,10 +440,168 @@ class _CatchWall extends StatelessWidget {
       const ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m - 1];
 }
 
+/// The newest catches as a pile of pictures, the newest on top, each
+/// tilted its own way. A tap spreads them into a grid, one after another,
+/// each landing with a small overshoot; "Stack" gathers them back, last
+/// first. With Reduce Motion it changes without the flight.
+class _CatchStack extends StatefulWidget {
+  const _CatchStack({super.key, required this.catches, required this.spread, required this.onSpread, required this.onOpen});
+  final List<Sighting> catches;
+  final bool spread;
+  final VoidCallback onSpread;
+  final ValueChanged<Sighting> onOpen;
+
+  @override
+  State<_CatchStack> createState() => _CatchStackState();
+}
+
+class _CatchStackState extends State<_CatchStack> with SingleTickerProviderStateMixin {
+  static const _gap = 6.0, _fly = 620, _stagger = 45, _pileScale = 1.45, _captionH = 52.0;
+  static const _tilt = [-2.0, 7.0, -8.0, 4.0, -5.0, 10.0];
+  static const _nudge = [Offset.zero, Offset(10, -6), Offset(-12, 4), Offset(6, 8), Offset(-6, -8), Offset(14, 6)];
+
+  late final _t = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: _fly + 5 * _stagger),
+    value: widget.spread ? 1 : 0,
+  );
+
+  @override
+  void didUpdateWidget(_CatchStack old) {
+    super.didUpdateWidget(old);
+    if (old.spread == widget.spread) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _t.value = widget.spread ? 1 : 0;
+    } else if (widget.spread) {
+      _t.forward();
+    } else {
+      _t.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
+
+  /// Card [i]'s own part of the flight, 0 piled to 1 in its place.
+  double _at(int i, Curve curve) {
+    final total = _fly + 5 * _stagger;
+    final start = i * _stagger / total, end = (i * _stagger + _fly) / total;
+    return Interval(start, end, curve: curve).transform(_t.value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cards = widget.catches;
+    final top = cards.isEmpty ? null : cards.first;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final w = box.maxWidth;
+        final tile = (w - 2 * _gap) / 3;
+        final rows = (cards.length + 2) ~/ 3;
+        final gridH = rows * tile + (rows - 1) * _gap;
+        final pile = tile * _pileScale;
+        final pileCentre = Offset(w / 2, pile / 2 + 14);
+        final pileH = pile + 28 + _captionH;
+        return AnimatedBuilder(
+          animation: _t,
+          builder: (context, _) {
+            final h = pileH + (gridH - pileH) * Curves.easeInOutCubic.transform(_t.value);
+            final piled = _t.value == 0;
+            return SizedBox(
+              height: h,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  for (var i = cards.length - 1; i >= 0; i--) _card(i, cards[i], tile, pileCentre),
+                  if (top != null)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: pile + 28,
+                      child: IgnorePointer(
+                        child: Opacity(
+                          opacity: (1 - _t.value * 3).clamp(0.0, 1.0),
+                          child: Column(
+                            children: [
+                              Text(
+                                '${LogScreen._typeLabel(top.inferredType)}, ${fmtDay(top.eventTime ?? top.at)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                              ),
+                              const SizedBox(height: 3),
+                              const Text('Tap to spread them out', style: TextStyle(fontSize: 13, color: LookUpColors.grey)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  // Piled, the whole stack is one button.
+                  if (piled && cards.length > 1)
+                    Positioned.fill(
+                      child: Semantics(
+                        button: true,
+                        label: 'Your ${cards.length} newest catches. Spread them out',
+                        excludeSemantics: true,
+                        child: GestureDetector(key: const Key('catch-stack'), behavior: HitTestBehavior.opaque, onTap: widget.onSpread),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _card(int i, Sighting s, double tile, Offset pileCentre) {
+    final slot = Offset((i % 3) * (tile + _gap), (i ~/ 3) * (tile + _gap));
+    final k = i < _tilt.length ? i : i % _tilt.length;
+    final toPile = pileCentre - (slot + Offset(tile / 2, tile / 2)) + _nudge[k];
+    final fly = _at(i, Curves.easeOutBack);
+    final away = 1 - fly;
+    final shade = 1 - _at(i, Curves.easeOut);
+    final label = _at(i, const Interval(0.6, 1, curve: Curves.easeOut));
+    return Positioned(
+      left: slot.dx,
+      top: slot.dy,
+      width: tile,
+      height: tile,
+      child: Transform(
+        alignment: Alignment.center,
+        transform: Matrix4.identity()
+          ..translateByDouble(toPile.dx * away, toPile.dy * away, 0, 1)
+          ..rotateZ(_tilt[k] * away * 3.1415926535 / 180)
+          ..scaleByDouble(1 + (_pileScale - 1) * away, 1 + (_pileScale - 1) * away, 1, 1),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(Radii.md),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.5 * shade),
+                blurRadius: 18,
+                offset: Offset(0, 8 * shade),
+              ),
+            ],
+          ),
+          child: _CatchTile(s: s, onTap: () => widget.onOpen(s), labelOpacity: label),
+        ),
+      ),
+    );
+  }
+}
+
 class _CatchTile extends StatelessWidget {
-  const _CatchTile({required this.s, required this.onTap});
+  const _CatchTile({required this.s, required this.onTap, this.labelOpacity = 1});
   final Sighting s;
   final VoidCallback onTap;
+
+  /// The name and day fade in as a spread card lands.
+  final double labelOpacity;
 
   @override
   Widget build(BuildContext context) {
@@ -462,24 +632,29 @@ class _CatchTile extends StatelessWidget {
                 child: Align(alignment: const Alignment(0, -0.25), child: EventGlyph.forType(t, size: 36)),
               ),
             // The words sit on a shade so they read over any picture.
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.center,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, Color(0xCC04060B)],
+            Opacity(
+              opacity: labelOpacity.clamp(0.0, 1.0),
+              child: Stack(fit: StackFit.expand, children: [
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.center,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.transparent, Color(0xCC04060B)],
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            Positioned(
-              left: 8,
-              right: 6,
-              bottom: 6,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text(LogScreen._typeLabel(t),
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, height: 1.15)),
-                Text(fmtDay(when),
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, color: LookUpColors.grey, height: 1.2)),
+                Positioned(
+                  left: 8,
+                  right: 6,
+                  bottom: 6,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    Text(LogScreen._typeLabel(t),
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, height: 1.15)),
+                    Text(fmtDay(when),
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, color: LookUpColors.grey, height: 1.2)),
+                  ]),
+                ),
               ]),
             ),
           ]),

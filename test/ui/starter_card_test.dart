@@ -142,12 +142,76 @@ void main() {
     expect(find.byKey(const Key('checklist-solarEclipse'), skipOffstage: false), findsNothing, reason: 'folded away');
     await t.scrollUntilVisible(find.text('Show the other 18'), 300, scrollable: find.byType(Scrollable).first);
     expect(find.text('Show the other 18'), findsOneWidget);
-    // Every picture is one tap away.
+    // Every picture is one tap away: spread the pile, then see them all.
+    await t.ensureVisible(find.byKey(const Key('catch-stack')));
+    await t.tap(find.byKey(const Key('catch-stack')));
+    await t.pumpAndSettle();
     await t.ensureVisible(find.byKey(const Key('log-all-catches')));
     await t.tap(find.byKey(const Key('log-all-catches')));
     await t.pump(const Duration(milliseconds: 300));
     expect(find.descendant(of: find.byKey(const Key('catch-wall'), skipOffstage: false), matching: find.byType(Pressable), skipOffstage: false),
         findsNWidgets(9));
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('Your catches start as a pile that a tap spreads into a grid, and Stack gathers back', (t) async {
+    await _mount(t, [
+      for (var i = 0; i < 8; i++)
+        Sighting(eventId: 'iss:$i', seen: true, at: _now.subtract(Duration(days: 20 - i)), type: SkyEventType.iss),
+    ], home: const LogScreen());
+    for (var i = 0; i < 4; i++) {
+      await t.pump(const Duration(milliseconds: 200));
+    }
+    Finder card(int i) => find.byKey(Key('catch-iss:${7 - i}'), skipOffstage: false);
+    // Piled: every card sits about the same middle, the newest on top, and
+    // a tap on any of them spreads them rather than opening one.
+    final piled = t.getCenter(card(0));
+    for (var i = 1; i < 6; i++) {
+      expect((t.getCenter(card(i)) - piled).distance, lessThan(30), reason: 'card $i is in the pile');
+    }
+    expect(find.text('Tap to spread them out', skipOffstage: false), findsOneWidget);
+    expect(find.text('8 caught', skipOffstage: false), findsOneWidget);
+    expect(find.byKey(const Key('log-all-catches'), skipOffstage: false), findsNothing);
+    await t.ensureVisible(find.byKey(const Key('catch-stack')));
+    await t.tap(find.byKey(const Key('catch-stack')));
+    // Mid-flight the first card has set off before the last.
+    await t.pump(const Duration(milliseconds: 200));
+    final first = (t.getCenter(card(0)) - piled).distance, last = (t.getCenter(card(5)) - piled).distance;
+    expect(first, greaterThan(last));
+    await t.pumpAndSettle();
+    // Spread: two rows of three, in order, nothing open yet.
+    final a = t.getTopLeft(card(0)), b = t.getTopLeft(card(1)), d = t.getTopLeft(card(3));
+    expect(b.dx, greaterThan(a.dx));
+    expect(b.dy, closeTo(a.dy, 1));
+    expect(d.dy, greaterThan(a.dy + 50));
+    expect(d.dx, closeTo(a.dx, 1));
+    expect(find.byKey(const Key('catch-stack')), findsNothing);
+    expect(find.byKey(const Key('log-all-catches')), findsOneWidget);
+    // Stack gathers them back.
+    await t.tap(find.byKey(const Key('log-stack')));
+    await t.pumpAndSettle();
+    expect((t.getCenter(card(5)) - t.getCenter(card(0))).distance, lessThan(30));
+    expect(find.byKey(const Key('catch-stack')), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('with Reduce Motion the pile spreads without the flight', (t) async {
+    await _mount(t, [
+      for (var i = 0; i < 4; i++)
+        Sighting(eventId: 'iss:$i', seen: true, at: _now.subtract(Duration(days: 20 - i)), type: SkyEventType.iss),
+    ], home: const MediaQuery(data: MediaQueryData(disableAnimations: true), child: LogScreen()));
+    for (var i = 0; i < 4; i++) {
+      await t.pump(const Duration(milliseconds: 200));
+    }
+    await t.ensureVisible(find.byKey(const Key('catch-stack')));
+    await t.tap(find.byKey(const Key('catch-stack')));
+    await t.pump();
+    await t.pump();
+    final a = t.getTopLeft(find.byKey(const Key('catch-iss:3'))), b = t.getTopLeft(find.byKey(const Key('catch-iss:2')));
+    expect(b.dy, closeTo(a.dy, 1));
+    expect(b.dx - a.dx, greaterThan(50));
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));
   });
