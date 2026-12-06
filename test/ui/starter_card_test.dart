@@ -13,6 +13,7 @@ import 'package:lookup/domain/sky/visibility.dart';
 import 'package:lookup/state/plan_state.dart';
 import 'package:lookup/state/providers.dart';
 import 'package:lookup/state/sky_state.dart';
+import 'package:lookup/ui/kit/kit.dart';
 import 'package:lookup/ui/log_screen.dart';
 import 'package:lookup/ui/starter_card.dart';
 import 'package:lookup/ui/theme.dart';
@@ -82,6 +83,7 @@ Future<void> _mount(WidgetTester t, List<Sighting> log, {Widget? home}) async {
         homeProvider.overrideWith(_Home.new),
         skyLogProvider.overrideWith((_) async => SkyLog.from(log)),
         nightsAheadProvider.overrideWith((_) async => [_night]),
+        tonightSkyProvider.overrideWith((_) async => _night),
         skyCatalogProvider.overrideWith((_) async => SkyCatalog(stars: const [], constellations: const [])),
         alertsEnabledProvider.overrideWith((_) async => true),
       ],
@@ -107,6 +109,45 @@ void main() {
     expect(find.text('0 of 24 kinds of sight', skipOffstage: false), findsOneWidget);
     expect(find.byKey(const Key('checklist-moon'), skipOffstage: false), findsOneWidget);
     expect(t.widget<Opacity>(find.byKey(const Key('checklist-moon'), skipOffstage: false)).opacity, lessThan(1));
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('Seen: the pictures first, then the kinds caught, then what\'s still to catch, soonest first', (t) async {
+    await _mount(t, [
+      for (var i = 0; i < 8; i++)
+        Sighting(eventId: 'iss:$i', seen: true, at: _now.subtract(Duration(days: 20 - i)), type: SkyEventType.iss),
+      Sighting(eventId: 'obj:planet:saturn', seen: true, at: _now.subtract(const Duration(days: 1)), type: SkyEventType.skyObject),
+    ], home: const LogScreen());
+    for (var i = 0; i < 4; i++) {
+      await t.pump(const Duration(milliseconds: 200));
+    }
+    final pictures = find.byKey(const Key('catch-wall'), skipOffstage: false);
+    double y(Finder f) => t.getTopLeft(f).dy;
+    // Pictures before the list of kinds, and only the newest six until asked.
+    expect(y(pictures), lessThan(y(find.text('2 of 24 kinds of sight', skipOffstage: false))));
+    expect(find.descendant(of: pictures, matching: find.byType(Pressable), skipOffstage: false), findsNWidgets(6));
+    // Caught kinds, latest catch first, then what's still to catch.
+    final caught = find.byKey(const Key('kinds-caught'), skipOffstage: false);
+    expect(y(find.byKey(const Key('checklist-planet:saturn'), skipOffstage: false)),
+        lessThanOrEqualTo(y(find.byKey(const Key('checklist-iss'), skipOffstage: false))));
+    expect(find.ancestor(of: find.text('×8', skipOffstage: false), matching: find.byKey(const Key('checklist-iss'), skipOffstage: false)),
+        findsOneWidget);
+    final toCatch = find.byKey(const Key('kinds-to-catch'), skipOffstage: false);
+    expect(y(caught), lessThan(y(toCatch)));
+    // Jupiter is up tonight, so it leads what's still to catch.
+    final jupiter = find.byKey(const Key('checklist-planet:jupiter'), skipOffstage: false);
+    expect(find.ancestor(of: jupiter, matching: toCatch), findsOneWidget);
+    expect(find.ancestor(of: find.text('Tonight', skipOffstage: false), matching: jupiter), findsOneWidget);
+    expect(find.byKey(const Key('checklist-solarEclipse'), skipOffstage: false), findsNothing, reason: 'folded away');
+    await t.scrollUntilVisible(find.text('Show the other 18'), 300, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Show the other 18'), findsOneWidget);
+    // Every picture is one tap away.
+    await t.ensureVisible(find.byKey(const Key('log-all-catches')));
+    await t.tap(find.byKey(const Key('log-all-catches')));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.descendant(of: find.byKey(const Key('catch-wall'), skipOffstage: false), matching: find.byType(Pressable), skipOffstage: false),
+        findsNWidgets(9));
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));
   });

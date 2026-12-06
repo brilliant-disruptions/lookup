@@ -516,19 +516,21 @@ void main() {
     await t.tap(tab('Log'));
     await t.pump(const Duration(seconds: 2));
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/42-tab-log.png'));
-    // Every catch, a month to a group of their own pictures.
-    await t.scrollUntilVisible(find.byKey(const Key('catch-wall')), 400, scrollable: find.byType(Scrollable).last);
-    await t.drag(find.byType(Scrollable).last, const Offset(0, -350));
+    final logList = find.descendant(of: find.byType(LogScreen), matching: find.byType(Scrollable)).first;
+    // Seen: their pictures first, then the kinds caught and what's still to catch.
+    await t.scrollUntilVisible(find.byKey(const Key('catch-wall')), 400, scrollable: logList);
+    await t.drag(logList, const Offset(0, -120));
     await t.pump(const Duration(seconds: 1));
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/42b-log-catches.png'));
-    // The patches: earned ones shine, locked ones pressed into the cloth,
-    // secrets still under cloud.
-    await t.drag(find.byType(Scrollable).last, const Offset(0, 3000));
+    // The patches: the ones sewn on first, then the ones coming up.
+    final badgesTab = find.byType(SegmentedTabs);
+    await t.drag(logList, const Offset(0, 3000));
     await t.pump(const Duration(seconds: 1));
-    await t.tap(find.text('Badges').last);
+    await t.scrollUntilVisible(badgesTab, 300, scrollable: logList);
+    t.widget<SegmentedTabs>(find.byType(SegmentedTabs)).onSelect(1);
     await t.pump(const Duration(seconds: 1));
-    await t.scrollUntilVisible(find.text('Secret').first, 300, scrollable: find.byType(Scrollable).last);
-    await t.drag(find.byType(Scrollable).last, const Offset(0, -250));
+    await t.scrollUntilVisible(find.byKey(const Key('patches-sewn-on')), 300, scrollable: logList);
+    await t.drag(logList, const Offset(0, -60));
     await t.pump(const Duration(seconds: 1));
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/42c-log-badges.png'));
     await t.pumpWidget(const SizedBox());
