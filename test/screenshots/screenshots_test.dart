@@ -522,6 +522,12 @@ void main() {
     await t.drag(logList, const Offset(0, -120));
     await t.pump(const Duration(seconds: 1));
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/42b-log-catches.png'));
+    // A tap spreads the pile into a grid.
+    await t.tap(find.byKey(const Key('catch-stack')));
+    for (var i = 0; i < 20; i++) {
+      await t.pump(const Duration(milliseconds: 60));
+    }
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/42d-log-catches-spread.png'));
     // The patches: the ones sewn on first, then the ones coming up.
     final badgesTab = find.byType(SegmentedTabs);
     await t.drag(logList, const Offset(0, 3000));
