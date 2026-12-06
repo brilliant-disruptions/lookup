@@ -104,6 +104,7 @@ class LocalStore {
   static const _kClouds = 'clouds';
   static const _kLastRefresh = 'last_refresh';
   static const _kFeedback = 'feedback';
+  static const _kRemovedCatches = 'removedCatches';
   static const _kCrew = 'crew';
   static const _kReporter = 'aurora_reporter';
   static const _kPush = 'aurora_push';
@@ -540,6 +541,35 @@ extension FeedbackStore on LocalStore {
     if (f.seen && (previous?.seen ?? false)) f = f.caughtAt(previous!.at);
     final all = (await loadFeedback()).where((x) => x.eventId != f.eventId).toList()..add(f);
     await _prefs.setString(LocalStore._kFeedback, jsonEncode([for (final x in trimLog(all)) x.toJson()]));
+    // Caught again after taking it out: it's theirs again.
+    if (f.seen) {
+      final removed = await removedCatches();
+      if (removed.remove(f.eventId)) await _prefs.setString(LocalStore._kRemovedCatches, jsonEncode(removed.toList()));
+    }
+  }
+
+  /// Takes the catch [eventId] out of the Log, because they asked to, and
+  /// remembers it so "Bring back catches" doesn't put it back from the
+  /// LookUp album. Returns what was taken out (null if it wasn't there).
+  Future<SeenFeedback?> removeCatch(String eventId) async {
+    final all = await loadFeedback();
+    final gone = all.where((x) => x.eventId == eventId).firstOrNull;
+    if (gone == null) return null;
+    await _prefs.setString(LocalStore._kFeedback, jsonEncode([for (final x in all) if (x.eventId != eventId) x.toJson()]));
+    final removed = await removedCatches()..add(eventId);
+    await _prefs.setString(LocalStore._kRemovedCatches, jsonEncode(removed.toList()));
+    return gone;
+  }
+
+  /// The catches they took out of the Log.
+  Future<Set<String>> removedCatches() async {
+    final raw = await _prefs.getString(LocalStore._kRemovedCatches);
+    if (raw == null) return {};
+    try {
+      return {for (final e in jsonDecode(raw) as List) e as String};
+    } catch (_) {
+      return {};
+    }
   }
 
   /// "No, I missed it" answers are only for tuning: the newest 200 are

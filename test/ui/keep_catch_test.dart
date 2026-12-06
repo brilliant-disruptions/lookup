@@ -226,4 +226,26 @@ void main() {
     expect((f.eventId, f.seen, f.type, f.photoAsset), ('iss:old', true, SkyEventType.iss, 'ph-9'));
     expect(await t.runAsync(() => restoreCatches(r)), 0, reason: 'already there');
   });
+
+  testWidgets('a catch they removed doesn\'t come back from the album', (t) async {
+    final photos = _Photos(PhotosAccess.limited, pic: _png)
+      ..found = [
+        (assetId: 'ph-9', tag: CatchTag(eventId: 'iss:gone', title: 'The space station', at: _at, type: 'iss', place: 'Nashville')),
+        (assetId: 'ph-8', tag: CatchTag(eventId: 'iss:kept', title: 'The space station', at: _at, type: 'iss', place: 'Nashville')),
+      ];
+    await t.runAsync(() async {
+      await store.addFeedback(SeenFeedback(eventId: 'iss:gone', seen: true, at: _at, type: SkyEventType.iss));
+      await store.removeCatch('iss:gone');
+    });
+    late WidgetRef r;
+    await t.pumpWidget(ProviderScope(
+      overrides: [photoLibraryProvider.overrideWithValue(photos), storeProvider.overrideWithValue(store)],
+      child: MaterialApp(home: Consumer(builder: (context, ref, _) {
+        r = ref;
+        return const Scaffold();
+      })),
+    ));
+    expect(await t.runAsync(() => restoreCatches(r)), 1);
+    expect([for (final f in (await t.runAsync(store.loadFeedback))!) f.eventId], ['iss:kept']);
+  });
 }
