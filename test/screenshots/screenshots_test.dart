@@ -990,6 +990,20 @@ void main() {
 
   testWidgets('sky tab', (t) => shot(t, const SkyScreen(), '16-sky'));
 
+  // Find something: "Try" names before typing, then matches with the
+  // typed letters bold.
+  testWidgets('sky search', (t) async {
+    await mount(t, const SkyScreen(mode: SkyMode.browse));
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/16b-find-something.png'));
+    await t.enterText(find.byKey(const Key('sky-search')), 'or');
+    for (var i = 0; i < 4; i++) {
+      await t.pump(const Duration(milliseconds: 300));
+    }
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/16c-sky-search.png'));
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(minutes: 5));
+  });
+
   testWidgets('object sheet', (t) async {
     final sky = planetsTonight(now: _now.toUtc(), lat: 36.17, lon: -86.78, darkness: SkyDarkness.suburbs);
     final saturn = SkyThing.planet(sky.firstWhere((p) => p.planet == Planet.saturn), 36.17, -86.78);

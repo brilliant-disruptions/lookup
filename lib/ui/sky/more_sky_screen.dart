@@ -37,7 +37,7 @@ class MoreSkyScreen extends ConsumerWidget {
                 key: const Key('sky-find'),
                 leading: const EventGlyph(icon: Icons.search_rounded, color: LookUpColors.blue),
                 title: 'Find something',
-                subtitle: 'Pick a planet, constellation or showpiece and see when and where to look',
+                subtitle: 'Search by name, or pick a planet, constellation or showpiece, and see when and where to look',
                 chevron: true,
                 onTap: () => go(SkyMode.browse),
               ),

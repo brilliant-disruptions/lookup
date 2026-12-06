@@ -128,6 +128,7 @@ class ListRow extends StatelessWidget {
     this.chevron,
     this.subtitleLines = 2,
     this.titleColor,
+    this.titleMatch,
     this.padding = const EdgeInsets.fromLTRB(16, 13, 14, 13),
   });
 
@@ -141,7 +142,15 @@ class ListRow extends StatelessWidget {
   final bool? chevron;
   final int subtitleLines;
   final Color? titleColor;
+
+  /// The part of [title] that matched a search, drawn bold and bright.
+  final TextRange? titleMatch;
   final EdgeInsetsGeometry padding;
+
+  bool get _matched {
+    final m = titleMatch;
+    return m != null && m.isValid && !m.isCollapsed && m.end <= title.length;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -156,7 +165,16 @@ class ListRow extends StatelessWidget {
             if (leading != null) ...[leading!, const SizedBox(width: 12)],
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text(title,
+                Text.rich(
+                    _matched
+                        ? TextSpan(children: [
+                            TextSpan(text: titleMatch!.textBefore(title)),
+                            TextSpan(
+                                text: titleMatch!.textInside(title),
+                                style: const TextStyle(fontWeight: FontWeight.w700, color: LookUpColors.white)),
+                            TextSpan(text: titleMatch!.textAfter(title)),
+                          ])
+                        : TextSpan(text: title),
                     style: TextStyle(
                         fontSize: 16, fontWeight: FontWeight.w500, letterSpacing: -0.2, color: titleColor ?? LookUpColors.white)),
                 if (subtitle != null) ...[
