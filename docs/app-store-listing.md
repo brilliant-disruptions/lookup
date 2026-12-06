@@ -121,8 +121,37 @@ evening:
 TZ=America/Chicago flutter test --update-goldens --run-skipped --tags screenshots test/screenshots
 ```
 
-A 15–30 s **app preview video** has to be recorded on a real phone (screen
-recording of *Preview an alert* → finder works well).
+Render shots 2 and 7 at evening too: their scenes follow the clock, so a
+render after midnight says "This morning, go out at 1:29 AM". Re-render
+`appstore set` alone in a time zone where it's then evening:
+
+```
+TZ=Pacific/Auckland flutter test --update-goldens --run-skipped test/screenshots/screenshots_test.dart --plain-name 'appstore set'
+```
+
+**App preview** (*Meet Pip*, 26 s, 886 × 1920, 30 fps, with a silent stereo
+track, as App Store Connect asks): the real first-run intro in the
+simulator, so it shows only the app. Reinstall the app, grant location
+first so no system prompt shows, and pick a place where it's daytime now,
+with the app in that place's time zone. Otherwise night mode turns the
+screen red and the times read wrong:
+
+```
+D=<simulator udid>; B=com.brilliantdisruptions.lookup
+xcrun simctl status_bar $D override --time 9:41 --batteryState charged --batteryLevel 100
+xcrun simctl uninstall $D $B; xcrun simctl install $D build/ios/iphonesimulator/Runner.app
+xcrun simctl location $D set 37.9838,23.7275          # Athens, in the morning UTC
+xcrun simctl privacy $D grant location-always $B
+SIMCTL_CHILD_TZ=Europe/Athens xcrun simctl launch $D $B
+xcrun simctl io $D recordVideo --codec=h264 intro.mp4
+```
+
+Tap the light, Show me my sky, follow Pip to the planet, catch it, and let
+the practice pass run. Then cut the waits out and convert with ffmpeg
+(`trim` segments → `concat` → `fps=30,scale=887:1920,crop=886:1920`, H.264
+at about 10 Mb/s, plus `anullsrc` for the audio track). Don't use *Replay
+the intro*: it shows a "Preview · nothing is saved" badge. The video isn't
+in git (it's about 25 MB).
 
 ## Review notes (for Apple)
 
