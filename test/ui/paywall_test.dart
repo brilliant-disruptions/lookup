@@ -11,6 +11,7 @@ import 'package:lookup/domain/sky/catalog.dart';
 import 'package:lookup/state/providers.dart';
 import 'package:lookup/state/sky_state.dart' show skyCatalogProvider;
 import 'package:lookup/ui/paywall_sheet.dart';
+import 'package:lookup/ui/plus_arrived.dart';
 import 'package:lookup/ui/theme.dart';
 
 class _Settings extends SettingsNotifier {
@@ -125,15 +126,20 @@ void main() {
 
     // Yearly is picked, priced per month and against monthly, trial spelled out.
     expect(find.text(r'≈ $2.50 a month'), findsOneWidget);
-    expect(find.text('Save 58%'), findsOneWidget);
-    expect(find.textContaining(r'Then $29.99 a year'), findsOneWidget);
+    expect(find.text('7 days free · save 58%'), findsOneWidget);
+    expect(find.textContaining(r'Nothing to pay today, then $29.99 a year'), findsOneWidget);
     expect(find.text('Try 7 days free'), findsOneWidget);
+    // How the free week works: today, Pip's reminder on day 5, the day it starts.
+    expect(find.byKey(const Key('trial-timeline')), findsOneWidget);
+    expect(find.text('Day 5'), findsOneWidget);
+    expect(find.textContaining(r'starts at $29.99'), findsOneWidget);
 
     // Picking monthly changes the one button, and drops the trial timeline.
     await t.tap(find.text('Monthly'));
     await t.pump();
     expect(find.text(r'Continue · $5.99 a month'), findsOneWidget);
-    expect(find.textContaining('Then'), findsNothing);
+    expect(find.textContaining('Nothing to pay today'), findsNothing);
+    expect(find.byKey(const Key('trial-timeline')), findsNothing);
 
     await t.tap(find.text(r'Continue · $5.99 a month'));
     await t.pump();
@@ -225,6 +231,12 @@ void main() {
     expect(find.byType(PaywallSheet), findsOneWidget);
 
     settings.becomePlus();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    // A moment of thanks first, then back where they were by itself.
+    expect(find.byKey(const Key('plus-arrived')), findsOneWidget);
+    expect(find.text('LookUp+ is on'), findsOneWidget);
+    await t.pump(plusArrivedStay);
     await t.pumpAndSettle();
     expect(find.byType(PaywallSheet), findsNothing);
     expect(find.text('where they were'), findsOneWidget);

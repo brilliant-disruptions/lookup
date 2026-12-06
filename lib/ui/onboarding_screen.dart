@@ -7,9 +7,11 @@ import '../domain/finder/pointing.dart' show SkyDir;
 import '../domain/models/settings.dart';
 import '../domain/models/sky_event.dart';
 import '../domain/onboarding/first_look.dart';
+import '../domain/onboarding/sky_ready.dart';
 import '../domain/plus/plus_preview.dart';
 import '../domain/scheduling/alert_planner.dart';
 import '../domain/sky/catalog.dart';
+import '../domain/sky/skyglow.dart' show darknessForSqm;
 import '../services/plus_service.dart';
 import '../state/providers.dart';
 import '../state/sky_state.dart';
@@ -19,6 +21,7 @@ import 'kit/kit.dart';
 import 'onboarding/first_look_sky.dart';
 import 'onboarding/light_up.dart';
 import 'onboarding/offer_sky.dart';
+import 'onboarding/sky_ready_page.dart';
 import 'onboarding/twilight_slider.dart';
 import 'paywall_sheet.dart';
 import 'places_screen.dart';
@@ -26,6 +29,7 @@ import 'plus_perks.dart';
 import 'sky/sky_thing.dart';
 import 'sky/sky_track.dart';
 import 'theme.dart';
+import 'trial_timeline.dart';
 
 /// Follow Pip: onboarding teaches the app by doing it, on their own sky.
 ///
@@ -53,7 +57,7 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 @visibleForTesting
 DateTime Function() onboardingClock = DateTime.now;
 
-enum _Step { wake, hello, noLocation, looking, sky, station, why, pick, ask, offer }
+enum _Step { wake, hello, noLocation, looking, sky, station, why, pick, ask, ready, offer }
 
 class _OnboardingState extends ConsumerState<OnboardingScreen> {
   _Step _step = _Step.wake;
@@ -144,18 +148,20 @@ class _OnboardingState extends ConsumerState<OnboardingScreen> {
       }
     }
     if (!mounted) return;
-    // Once, and never to someone who already has LookUp+: what LookUp+ would
-    // tap them for. Most trials start on day one; this is that moment.
+    // Then Pip shows what it got ready, from their own answers.
+    setState(() {
+      _busy = false;
+      _step = _Step.ready;
+    });
+  }
+
+  /// After "Your sky, ready": once, and never to someone who already has
+  /// LookUp+, what LookUp+ would tap them for. Most trials start on day
+  /// one; this is that moment.
+  Future<void> _afterReady() async {
     final s = await ref.read(settingsProvider.future);
-    if (widget.preview || (!s.isPlus && !s.trialOfferShown)) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _step = _Step.offer;
-        });
-      }
-      return;
-    }
+    if (!mounted) return;
+    if (widget.preview || (!s.isPlus && !s.trialOfferShown)) return _go(_Step.offer);
     await _done();
   }
 
@@ -184,15 +190,37 @@ class _OnboardingState extends ConsumerState<OnboardingScreen> {
     await _done();
   }
 
+  /// The setting-up steps, counted in the bar at the top once their sky is
+  /// found. Not the wake-up, the place ask or the offer: the bar is for "how
+  /// much is left", and the offer isn't a step they have to take.
+  static const _counted = [_Step.sky, _Step.station, _Step.why, _Step.pick, _Step.ask];
+
   @override
   Widget build(BuildContext context) {
-    final page = _page();
+    final at = _counted.indexOf(_step);
+    final mq = MediaQuery.of(context);
+    final top = mq.padding.top;
+    // The preview's own row sits at the top; the page starts under it, so
+    // no page's words run under "Preview · nothing is saved".
+    final pageTop = top + (widget.preview ? 56 : 0);
+    Widget page = at < 0
+        ? _page()
+        : Stack(children: [
+            _page(),
+            Positioned(
+              top: pageTop + 4,
+              left: 24,
+              right: 24,
+              child: IgnorePointer(child: OnboardingProgress(step: at, of: _counted.length)),
+            ),
+          ]);
     if (!widget.preview) return page;
+    page = MediaQuery(data: mq.copyWith(padding: mq.padding.copyWith(top: pageTop)), child: page);
     // The preview says so, and can be left from any page.
     return Stack(children: [
       page,
       Positioned(
-        top: MediaQuery.paddingOf(context).top + 8,
+        top: top + 8,
         left: 16,
         right: 12,
         // Outside the page's Scaffold, so it brings its own Material for the text style.
@@ -234,8 +262,27 @@ class _OnboardingState extends ConsumerState<OnboardingScreen> {
         _Step.why => _WhyPage(onNext: () => _go(_Step.pick)),
         _Step.pick => _PickPage(onNext: () => _go(_Step.ask)),
         _Step.ask => _AskPage(busy: _busy, onFinish: _finish),
+        _Step.ready => _ReadyStep(onNext: _afterReady),
         _Step.offer => _OfferPage(onTry: () => _offer(tryIt: true), onNotNow: () => _offer(tryIt: false)),
       };
+}
+
+/// "Your sky, ready", from what they picked and their own sky.
+class _ReadyStep extends ConsumerWidget {
+  const _ReadyStep({required this.onNext});
+  final VoidCallback onNext;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(settingsProvider).value ?? const LookUpSettings();
+    final dark = ref.watch(darkSpotsProvider).value?.here;
+    final ready = SkyReady.of(
+      events: ref.watch(homeProvider).value?.events ?? const <SkyEvent>[],
+      settings: s,
+      now: onboardingClock().toUtc(),
+      darkness: dark == null ? null : darknessForSqm(dark),
+    );
+    return SkyReadyPage(ready: ready, place: s.placeName, onNext: onNext);
+  }
 }
 
 /// The words over a sky page: big and plain, shadowed so they read on stars.
@@ -1019,6 +1066,10 @@ class _OfferPageState extends ConsumerState<_OfferPage> {
                       ),
                     ],
                     const SizedBox(height: 18),
+                    const Kicker('How your free week works'),
+                    const SizedBox(height: 12),
+                    TrialTimeline(price: ref.watch(_yearlyPrice).value),
+                    const SizedBox(height: 18),
                     const Kicker('Also with LookUp+'),
                     const SizedBox(height: 8),
                     PlusPerkGrid(
@@ -1274,3 +1325,33 @@ Future<void> openIntroPreview(BuildContext context, WidgetRef ref) async {
   ));
 }
 
+
+
+/// "Step 2 of 5" as a row of short bars: the ones done and the one they're
+/// on lit, the rest faint. NYT-style: how much is left, at a glance.
+class OnboardingProgress extends StatelessWidget {
+  const OnboardingProgress({super.key, required this.step, required this.of});
+  final int step, of;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        key: const Key('onboarding-progress'),
+        label: 'Step ${step + 1} of $of',
+        child: Row(children: [
+          for (var i = 0; i < of; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            Expanded(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 320),
+                curve: Curves.easeOut,
+                height: 3,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(2),
+                  color: i <= step ? LookUpColors.white.withValues(alpha: i == step ? 0.9 : 0.55) : LookUpColors.white.withValues(alpha: 0.14),
+                ),
+              ),
+            ),
+          ],
+        ]),
+      );
+}

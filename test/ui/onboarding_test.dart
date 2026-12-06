@@ -193,6 +193,15 @@ void main() {
     }
   }
 
+  /// "Your sky, ready": Pip shows its work, then the summary; Next goes on.
+  Future<void> throughReady(WidgetTester t) async {
+    expect(find.byKey(const Key('sky-ready-working')), findsOneWidget);
+    await settle(t, 14);
+    expect(find.byKey(const Key('sky-ready')), findsOneWidget);
+    await t.tap(find.byKey(const Key('sky-ready-next')));
+    await settle(t, 4);
+  }
+
   /// Wake Pip and give the location: on to the sky (past the globe).
   Future<void> toSky(WidgetTester t) async {
     await t.tap(find.byKey(const Key('onboarding-wake')));
@@ -244,6 +253,8 @@ void main() {
     await settle(t, 9);
     expect(find.byKey(const Key('first-look')), findsOneWidget);
     expect(find.text('Drag the sky. Follow Pip.'), findsOneWidget);
+    // How much is left, at a glance: the first of five steps.
+    expect(find.bySemanticsLabel('Step 1 of 5'), findsOneWidget);
     expect(find.byKey(const Key('first-look-catch')), findsNothing, reason: 'Pip waits at the edge until Jupiter is in the middle');
     await t.drag(find.byKey(const Key('first-look')), const Offset(690, 0));
     await settle(t, 8);
@@ -321,6 +332,7 @@ void main() {
     await t.tap(find.text('Tap me 10 minutes before'));
     await settle(t, 4);
     expect(notifications.asked, 1);
+    await throughReady(t);
     // Once, the offer (not the paywall).
     expect(find.byKey(const Key('trial-offer')), findsOneWidget);
     expect(find.byType(PaywallSheet), findsNothing);
@@ -445,6 +457,7 @@ void main() {
     await t.tap(find.text('Tap me 10 minutes before'));
     await settle(t, 4);
     expect(notifications.asked, 0, reason: 'no alerts prompt');
+    await throughReady(t);
     // The offer shows as it does for someone new, though they have LookUp+.
     expect(find.byKey(const Key('trial-offer')), findsOneWidget);
     await t.tap(find.byKey(const Key('trial-offer-try')));
@@ -511,6 +524,7 @@ void main() {
       await settle(t, 3);
       await t.tap(find.text('Not now'));
       await settle(t);
+      await throughReady(t);
       expect(find.byKey(const Key('trial-offer')), findsNothing);
       expect(container.read(settingsProvider).value?.onboarded, isTrue);
       expect(container.read(settingsProvider).value?.plusDeclines, 0);
