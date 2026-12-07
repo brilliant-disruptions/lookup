@@ -96,39 +96,57 @@ class _OnboardingState extends ConsumerState<OnboardingScreen> {
     if (s.hasLocation) await _look();
   }
 
-  /// The first refresh, while the globe turns, so the sky and the pass that
-  /// follow are theirs. Quick first (location and the ISS only); clouds,
-  /// aurora and Starlink follow in the background.
+  /// The first refresh, while Pip lights up their sky. Quick first (location
+  /// and the ISS only); clouds, aurora and Starlink follow in the background.
+  /// Their sky needs only where they are, so it never waits for a download:
+  /// the pass after it ([_toStation]) is what waits for the ISS.
   /// Done when Pip has lit up their sky (or there was nothing to light).
   Completer<void> _litUp = Completer<void>();
+
+  /// The quick look, running or done.
+  Future<void> _firstLook = Future.value();
 
   Future<void> _look() async {
     _litUp = Completer<void>();
     _go(_Step.looking);
-    final started = onboardingClock();
     try {
       // Let the stored (empty) data finish loading first, or it can land
       // after the refresh and hide what it found.
       await ref.read(homeProvider.future);
-      // A preview shows the sky they already have; no refresh, nothing saved.
-      if (!widget.preview) await ref.read(homeProvider.notifier).refresh(quick: true);
-    } catch (_) {
-      // Offline: the pages after this say so, and the shell retries.
-    }
-    if (!widget.preview) unawaited(ref.read(homeProvider.notifier).refresh().catchError((_) {}));
+    } catch (_) {}
+    // A preview shows the sky they already have; no refresh, nothing saved.
+    // Offline: the pages after this say so, and the shell retries.
+    final look = widget.preview ? Future<void>.value() : ref.read(homeProvider.notifier).refresh(quick: true).catchError((_) {});
+    _firstLook = look;
+    if (!widget.preview) unawaited(look.then((_) => ref.read(homeProvider.notifier).refresh()).catchError((_) {}));
+    // Whichever comes first: Pip has lit up their sky (their place came and
+    // the stars flew out), or the look ended.
+    final lit = await Future.any([_litUp.future.then((_) => true), look.then((_) => false)]);
     if (!mounted || _step != _Step.looking) return;
-    // Allowed, but no fix came (indoors, airplane mode): a town instead of a wait.
-    final s = await ref.read(settingsProvider.future);
-    if (!mounted) return;
-    if (!s.hasLocation) return _go(_Step.noLocation);
-    // Let Pip finish lighting up their sky; never more than about four seconds.
-    final left = const Duration(seconds: 4) - onboardingClock().difference(started);
-    final cap = Timer(left.isNegative ? Duration.zero : left, () {
-      if (!_litUp.isCompleted) _litUp.complete();
-    });
-    await _litUp.future;
-    cap.cancel();
+    if (!lit) {
+      // Allowed, but no fix came (indoors, airplane mode): a town instead of a wait.
+      final s = await ref.read(settingsProvider.future);
+      if (!mounted || _step != _Step.looking) return;
+      if (!s.hasLocation) return _go(_Step.noLocation);
+      // Their place only just arrived: let Pip finish, never more than about four seconds.
+      final cap = Timer(const Duration(seconds: 4), () {
+        if (!_litUp.isCompleted) _litUp.complete();
+      });
+      await _litUp.future;
+      cap.cancel();
+    }
     if (mounted && _step == _Step.looking) _go(_Step.sky);
+  }
+
+  /// How long the pass waits for the ISS once they've caught something;
+  /// after that it's a practice pass.
+  static const _passWait = Duration(seconds: 3);
+
+  /// On to the space station: their real pass comes from the quick look,
+  /// which has had the whole sky page to finish. A little longer at most.
+  Future<void> _toStation() async {
+    await _firstLook.timeout(_passWait, onTimeout: () {});
+    if (mounted && _step == _Step.sky) _go(_Step.station);
   }
 
   Future<void> _finish({required bool alerts}) async {
@@ -257,7 +275,7 @@ class _OnboardingState extends ConsumerState<OnboardingScreen> {
         _Step.looking => _LookingPage(onDone: () {
             if (!_litUp.isCompleted) _litUp.complete();
           }),
-        _Step.sky => _SkyPage(onNext: () => _go(_Step.station)),
+        _Step.sky => _SkyPage(onNext: _toStation),
         _Step.station => _StationPage(onNext: () => _go(_Step.why)),
         _Step.why => _WhyPage(onNext: () => _go(_Step.pick)),
         _Step.pick => _PickPage(onNext: () => _go(_Step.ask)),
@@ -447,7 +465,8 @@ class _LookingPageState extends ConsumerState<_LookingPage> {
     final catalog = ref.watch(skyCatalogProvider);
     final look = ref.watch(firstLookProvider);
     final lat = s?.latitude, lon = s?.longitude;
-    final ready = lat != null && lon != null && catalog.hasValue && !look.isLoading;
+    // A refresh landing reloads the sky; one already worked out still stands.
+    final ready = lat != null && lon != null && catalog.hasValue && (look.value != null || !look.isLoading);
     // No stars to light (no catalog, no sky): don't hold them up.
     if (!_gaveUp && (catalog.hasError || look.hasError || (lat != null && !look.isLoading && look.value == null))) {
       _gaveUp = true;
@@ -485,7 +504,7 @@ class _LookingPageState extends ConsumerState<_LookingPage> {
   }
 }
 
-/// Moment 4: their real sky. Drag to follow Pip; tap Pip when it lands.
+/// Moment 4: their real sky. Drag to follow Pip; tap Pip once it's in view.
 class _SkyPage extends ConsumerStatefulWidget {
   const _SkyPage({required this.onNext});
   final VoidCallback onNext;
@@ -504,7 +523,9 @@ class _SkyPageState extends ConsumerState<_SkyPage> {
     final look = ref.watch(firstLookProvider);
     final catalog = ref.watch(skyCatalogProvider).value;
     final lat = s?.latitude, lon = s?.longitude;
-    if (lat == null || lon == null || look.isLoading) {
+    // The quick look can land while they're here and reload the sky: the one
+    // on screen stays (and where they've dragged it) while it does.
+    if (lat == null || lon == null || (look.isLoading && look.value == null)) {
       return const Scaffold(body: SkyBackdrop(child: Center(child: PipMark(size: 60, state: PipState.searching, mood: PipMood.focused))));
     }
     final things = look.value?.things ?? const <SkyThing>[];

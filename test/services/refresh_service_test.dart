@@ -185,6 +185,42 @@ void main() {
     await t.pump(const Duration(minutes: 4)); // let the abandoned requests' own retries run out
   });
 
+  // Lighting up their sky needs only where they are: the place is handed
+  // over as soon as it's saved, not after the ISS has been waited for.
+  testWidgets('a quick look says where they are before it waits for the ISS', (t) async {
+    final silent = MockClient((_) => Completer<http.Response>().future);
+    final store = LocalStore();
+    final service = RefreshService(
+      store: store,
+      notifications: _Notes(),
+      celestrak: CelestrakClient(client: silent),
+      swpc: SwpcClient(client: silent),
+      clouds: CloudsClient(client: silent, base: 'https://relay.test'),
+      launchLibrary: LaunchLibraryClient(client: silent),
+      location: _Here(),
+      catalog: () async => throw 'no sky in this test',
+      issSeed: () async => const [],
+    );
+    var placed = false;
+    bool? savedByThen;
+    RefreshReport? report;
+    unawaited(service
+        .run(
+            quick: true,
+            onPlaced: () async {
+              placed = true;
+              savedByThen = (await store.loadSettings()).hasLocation;
+            })
+        .then((r) => report = r));
+    await t.pump(const Duration(seconds: 1));
+    expect(placed, isTrue, reason: 'the place is known long before the ISS answers');
+    expect(savedByThen, isTrue, reason: 'and already saved, for whoever reads the settings next');
+    expect(report, isNull, reason: 'the look itself is still waiting for the ISS');
+    await t.pump(const Duration(seconds: 11));
+    expect(report, isNotNull);
+    await t.pump(const Duration(minutes: 4)); // let the abandoned requests' own retries run out
+  });
+
   // The ISS and launches are fetched while the user reads the intro and
   // answers the location prompt; the first look must reuse that download,
   // not ask Celestrak again (once a day per feed).

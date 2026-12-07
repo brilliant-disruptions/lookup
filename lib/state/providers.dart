@@ -174,7 +174,14 @@ class HomeNotifier extends AsyncNotifier<HomeData> {
   Future<void> _refresh({required bool force, required bool quick}) async {
     final report = await ref
         .read(refreshServiceProvider)
-        .run(force: force, allowLocationPrompt: true, quick: quick);
+        .run(
+          force: force,
+          allowLocationPrompt: true,
+          quick: quick,
+          // The first look: their place is all Pip needs to light up their
+          // sky, so say so now rather than after the space station arrives.
+          onPlaced: quick ? () => ref.invalidate(settingsProvider) : null,
+        );
     ref.invalidate(settingsProvider); // location may have been updated
     final store = ref.read(storeProvider);
     state = AsyncData(HomeData(

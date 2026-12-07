@@ -2,6 +2,8 @@
 /// Every source failure is tolerated: the previous cache stands.
 library;
 
+import 'dart:async';
+
 import '../data/aurora_reports_client.dart';
 import '../data/celestrak_client.dart';
 import '../data/launch_library_client.dart';
@@ -229,7 +231,16 @@ class RefreshService {
   /// [background] is the scheduled run with nobody looking: it's the one
   /// that downloads the once-a-day feeds, in this install's slot
   /// (`domain/scheduling/refresh_slot.dart`).
-  Future<RefreshReport> run({bool force = false, bool allowLocationPrompt = false, bool quick = false, bool background = false}) async {
+  ///
+  /// [onPlaced] is called once where they are is known and saved, before
+  /// anything is downloaded: lighting up their sky needs only that.
+  Future<RefreshReport> run({
+    bool force = false,
+    bool allowLocationPrompt = false,
+    bool quick = false,
+    bool background = false,
+    FutureOr<void> Function()? onPlaced,
+  }) async {
     final errors = <String>[];
     final now = DateTime.now().toUtc();
     var settings = await store.loadSettings();
@@ -245,6 +256,7 @@ class RefreshService {
       settings = (await store.loadSettings()).copyWith(latitude: fix.lat, longitude: fix.lon);
       await store.saveSettings(settings);
     }
+    await onPlaced?.call();
 
     // Read before the ISS so the first look knows how long to wait for it.
     final seed = quick ? await _seed(now) : null;

@@ -2,8 +2,9 @@
 /// drawn the way the sky camera draws it, but turned by dragging instead of
 /// by pointing the phone. Pip leads the way exactly as in the camera
 /// (PipAim): it sets off as itself, becomes the dot, waits at the edge on
-/// the side to turn and lands on the thing once it's in the middle. A tap
-/// on Pip there is a practice catch: it never reaches the Log.
+/// the side to turn and lands on the thing as soon as it's on screen,
+/// wherever it sits. A tap on Pip there is a practice catch: it never
+/// reaches the Log.
 ///
 /// With [lockedTo] the view holds still (the space station preview, sped
 /// up): Pip rides the pass and can be caught whenever it's on screen.
@@ -51,7 +52,8 @@ final firstLookProvider = FutureProvider<({List<SkyThing> things, ({DateTime sta
 /// Where the first look starts: south, a little up.
 const firstLookStart = SkyDir(180, 28);
 
-/// How close (degrees) counts as "in the middle": the sky camera's lock.
+/// The sky camera's lock, for Pip's words on the way there. Catching
+/// doesn't wait for it: on screen is enough.
 const firstLookLockDeg = 10.0;
 
 class FirstLookSky extends StatefulWidget {
@@ -190,8 +192,9 @@ class _FirstLookSkyState extends State<FirstLookSky> with SingleTickerProviderSt
       final g = target == null ? null : guide(_look, target.d, toleranceDeg: firstLookLockDeg);
       final p = target == null ? null : projectToScreen(r, target.d, declinationDeg: 0, previewHeightPx: size.height);
       final visible = p != null && p.x.abs() < size.width / 2 - 24 && p.y.abs() < size.height / 2 - 24;
-      // A still sky: in the middle. The pass preview: anywhere on screen.
-      final on = g != null && (widget.lockedTo != null ? visible : g.onTarget);
+      // Seeing it is enough: once it's on screen Pip lands on it and a tap
+      // catches it. Nobody has to line it up in the middle first.
+      final on = g != null && visible;
       if (target?.name != _name || on != _on) {
         _name = target?.name;
         _on = on;
@@ -255,7 +258,7 @@ class _FirstLookSkyState extends State<FirstLookSky> with SingleTickerProviderSt
                   launchFrom: (x: 0, y: -size.height * 0.12),
                 ),
               ),
-            if (on && widget.enabled && p != null)
+            if (on && widget.enabled)
               Positioned(
                 left: size.width / 2 + p.x - 60,
                 top: size.height / 2 + p.y - 60,

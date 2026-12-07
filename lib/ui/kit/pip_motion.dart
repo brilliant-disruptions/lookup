@@ -21,7 +21,8 @@ import 'firefly_mark.dart';
 
 /// What Pip is doing.
 /// - [idle]: waiting. Hovers and flashes slowly, like a firefly.
-/// - [searching]: looking for something. Circles, stretched along its path.
+/// - [searching]: looking for something. Circles; the dot is stretched along
+///   its path, the character stays round.
 /// - [resting]: settled on something. Sits a little flattened, dimmer, and
 ///   glows now and then.
 /// - [hello]: the first time you meet it. Drops in, lands with a squash and a
@@ -91,7 +92,7 @@ PipPose pipPose(
   PipPose rest(double s) => _resting(s, flat: !character);
   var p = switch (state) {
     PipState.idle => _idle(seconds),
-    PipState.searching => _searching(seconds),
+    PipState.searching => _searching(seconds, round: character),
     PipState.resting => rest(seconds),
     PipState.hello => since < pipHelloLength ? _hello(seconds, since) : rest(seconds),
     PipState.found => since < pipFoundLength ? _found(seconds, since) : rest(seconds),
@@ -108,14 +109,15 @@ double _flash(double seconds) => 0.55 + 0.45 * math.cos(seconds * 2 * math.pi / 
 
 PipPose _idle(double s) => PipPose(offset: fireflyHover(s), blink: _flash(s));
 
-PipPose _searching(double s) {
+PipPose _searching(double s, {bool round = false}) {
   final a = s * 2.4;
   return PipPose(
     offset: Offset(math.cos(a), math.sin(a)) * pipSearchRadius,
-    // Moving round the circle: along the tangent.
-    angle: a + math.pi / 2,
-    stretch: 1.25,
-    squash: 0.82,
+    // Moving round the circle: along the tangent. Only the dot stretches
+    // that way; a face stretched along a turning line reads as a tumbling egg.
+    angle: round ? 0 : a + math.pi / 2,
+    stretch: round ? 1 : 1.25,
+    squash: round ? 1 : 0.82,
     blink: _flash(s),
   );
 }
