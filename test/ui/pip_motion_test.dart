@@ -70,6 +70,14 @@ void main() {
     }
   });
 
+  test('the character circles round while it searches: its face is never stretched into a turning egg', () {
+    for (var t = 0.0; t < 3; t += 0.37) {
+      final p = pipPose(PipState.searching, t, character: true);
+      expect(p.offset.distance, closeTo(pipSearchRadius, 1e-6), reason: 'still circling');
+      expect((p.stretch, p.squash), (1.0, 1.0));
+    }
+  });
+
   test('resting sits a little flattened, dimmer than its glow, and glows now and then', () {
     final r = over(PipState.resting, 0, 10, step: 0.05);
     expect(r.every((p) => p.squash < 1 && p.angle == 0), isTrue, reason: 'flatter top to bottom');

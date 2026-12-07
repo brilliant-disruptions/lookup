@@ -241,6 +241,23 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('your sky: once Jupiter is on screen a tap on Pip catches it, wherever it sits', (t) async {
+    await pump(t, grantLocation: true);
+    await toSky(t);
+    expect(find.byKey(const Key('first-look-catch')), findsNothing, reason: 'not in view yet');
+    // Most of the way: Jupiter in view, well off the middle.
+    await t.drag(find.byKey(const Key('first-look')), const Offset(540, 0));
+    await settle(t, 8);
+    expect(find.text('That\'s Jupiter. Tap Pip to catch it!'), findsOneWidget, reason: 'seeing it is enough: no lining it up in the middle');
+    final pip = t.getCenter(find.byKey(const Key('first-look-catch')));
+    final mid = t.getCenter(find.byKey(const Key('first-look')));
+    expect((pip.dx - mid.dx).abs(), greaterThan(90), reason: 'the catch is where Jupiter is, not the middle');
+    await t.tap(find.byKey(const Key('first-look-catch')));
+    await settle(t, 3);
+    expect(find.text('You found Jupiter'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('your sky: the globe finds you, then drag to follow Pip to Jupiter and tap Pip to catch it', (t) async {
     await pump(t, grantLocation: true);
     await t.tap(find.byKey(const Key('onboarding-wake')));
@@ -255,7 +272,7 @@ void main() {
     expect(find.text('Drag the sky. Follow Pip.'), findsOneWidget);
     // How much is left, at a glance: the first of five steps.
     expect(find.bySemanticsLabel('Step 1 of 5'), findsOneWidget);
-    expect(find.byKey(const Key('first-look-catch')), findsNothing, reason: 'Pip waits at the edge until Jupiter is in the middle');
+    expect(find.byKey(const Key('first-look-catch')), findsNothing, reason: 'Pip waits at the edge until Jupiter is in view');
     await t.drag(find.byKey(const Key('first-look')), const Offset(690, 0));
     await settle(t, 8);
     expect(find.text('That\'s Jupiter. Tap Pip to catch it!'), findsOneWidget);
@@ -531,6 +548,23 @@ void main() {
       await t.pumpWidget(const SizedBox());
     });
   }
+
+  testWidgets('a slow space station download never holds up their sky; the pass waits for it instead', (t) async {
+    await pump(t, grantLocation: true);
+    home.slowQuick = Completer<void>();
+    await toSky(t);
+    expect(find.byKey(const Key('first-look')), findsOneWidget, reason: 'the sky needs only where they are');
+    await catchJupiter(t);
+    expect(find.text('You found Jupiter'), findsOneWidget);
+    await t.tap(find.text('Next'));
+    await settle(t, 2);
+    home.slowQuick!.complete();
+    await settle(t, 4);
+    expect(find.textContaining('The space station, sped up'), findsOneWidget, reason: 'their real pass, once it arrived');
+    expect(find.text('A practice pass'), findsNothing);
+    expect(find.text('You found Jupiter'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
 
   testWidgets('allowed, but no fix came: a town instead of a wait', (t) async {
     _start = const LookUpSettings();
