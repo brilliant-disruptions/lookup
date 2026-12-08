@@ -4,57 +4,224 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LookUp: Sky Alerts</title>
-<meta name="description" content="LookUp taps you just before the space station, a Starlink train or the aurora is overhead, tells you where to look, and stays quiet the rest of the week.">
+<meta name="description" content="LookUp taps you just before the space station, a Starlink train or the aurora is overhead. Pip shows you where to look, and it stays quiet the rest of the week.">
 <meta name="theme-color" content="#0B1328">
 <link rel="icon" href="/icon.png">
-<link rel="stylesheet" href="/style.css">
+<link rel="apple-touch-icon" href="/icon.png">
+<meta property="og:title" content="LookUp: Sky Alerts">
+<meta property="og:description" content="A tap just before the space station, a Starlink train or the aurora is overhead. Quiet the rest of the week.">
+<meta property="og:type" content="website">
+<link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/home.css">
+<script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
-<main>
-  <header><img src="/icon.png" alt=""><a href="/">LookUp</a></header>
-  <section class="split">
-    <div>
-      <img class="hero" src="/icon.png" alt="The LookUp app icon">
-      <h1>Step outside right now.</h1>
-      <p class="lede">The space station is overhead in 8 minutes. LookUp taps you just in time, tells you exactly where to look, and stays quiet the rest of the week.</p>
-      <ol class="steps" aria-hidden="true">
-        <li>A tap, just in time</li>
-        <li>Exactly where to look</li>
-        <li>Watch it cross the sky</li>
-      </ol>
+<a class="skip" href="#main">Skip to content</a>
+
+<nav class="nav" id="nav" aria-label="Main">
+  <a class="brand" href="/" aria-label="LookUp home">LookUp<i>.</i></a>
+  <div class="nav-links">
+    <a href="#app">The app</a>
+    <a href="#pip">Pip</a>
+    <a href="#plus">LookUp+</a>
+    <a href="/support/">Support</a>
+  </div>
+  <a class="pill pill-light nav-cta" href="#get">Get the app</a>
+</nav>
+
+<main id="main">
+
+<section class="hero">
+  <canvas class="stars" aria-hidden="true"></canvas>
+  <div class="hero-copy">
+    <p class="status"><span></span>Coming to iPhone and Android</p>
+    <h1 class="words">Step outside right now.</h1>
+    <p class="lede rise" style="--d:.55s">The space station is overhead in 8 minutes. LookUp taps you just in time, shows you where to look, and stays quiet the rest of the week.</p>
+    <div class="cta-row rise" style="--d:.7s">
+      <a class="pill pill-light" href="#get">Get the app</a>
+      <a class="pill pill-glass" href="#pip">Meet Pip <span aria-hidden="true">→</span></a>
     </div>
-    <figure class="phone">
-      <div class="screen">
-        <div class="lock" role="img" aria-label="Lock screen notification: ISS flyover in 10 min, rising in the west-southwest, high in the sky. Clear skies.">
-          <div class="clock">9:41</div>
-          <div class="date">Tuesday, October 27</div>
-          <div class="note">
-            <img src="/icon.png" alt="" width="36" height="36">
-            <div><b>LookUp</b><span>now</span>
-              <strong>ISS flyover in 10 min</strong>
-              <p>Rising in the west-southwest, high in the sky at its best. Clear skies.</p>
-            </div>
+  </div>
+
+  <div class="stage" id="stage">
+    <svg class="arc" aria-hidden="true">
+      <defs><mask id="flown" maskUnits="userSpaceOnUse"><path id="arc-mask" pathLength="1" fill="none" stroke="#fff" stroke-width="12"/></mask></defs>
+      <path id="arc-ahead" fill="none"/>
+      <path id="arc-trail" fill="none" mask="url(#flown)"/>
+    </svg>
+    <button class="pip" id="hero-pip" type="button" aria-label="Pip, LookUp's guide. Poke it."><span class="pip-body"><i class="eye"></i><i class="eye"></i></span></button>
+
+    <figure class="phone hero-phone rise" style="--d:.85s">
+      <div class="screen lock" role="img" aria-label="A phone's Lock Screen with a LookUp alert: ISS flyover in 10 min. Brighter than any star, rising in the west-southwest, high in the sky at its best. Clear skies.">
+        <div class="date" id="lock-date">Tuesday, October 20</div>
+        <div class="clock" id="lock-clock">9:41</div>
+        <div class="note" id="note">
+          <img src="/icon.png" alt="" width="36" height="36">
+          <div><b>LookUp</b><span>now</span>
+            <strong>ISS flyover in 10 min</strong>
+            <p>Brighter than any star, rising in the west-southwest, high in the sky at its best. Clear skies.</p>
           </div>
         </div>
-        <img src="/shots/1-soon.jpg" width="520" height="1130" decoding="async" loading="lazy" alt="LookUp's flyover screen: a compass pointing west-southwest, peak 64 degrees">
-        <img src="/shots/2-now.jpg" width="520" height="1130" decoding="async" loading="lazy" alt="Happening now: the pass in progress with time left">
       </div>
     </figure>
-  </section>
-  <div class="card">
-    <ul>
-      <li>Alerts for the International Space Station, Starlink trains, aurora, meteor showers, eclipses and launches you can see from home</li>
-      <li>Only when it's dark enough and clear enough to see</li>
-      <li>Where to look in plain words, with a compass and a sky finder</li>
-      <li>Predictions run on your phone: no account, no ads, no tracking</li>
+  </div>
+</section>
+
+<section class="say">
+  <p class="lit" id="lit">Most sky apps wait for you to open them. LookUp comes and finds you: ten minutes before something worth seeing, and only when it's dark enough and clear enough to see it. The rest of the week, it says nothing.</p>
+</section>
+
+<section class="sights" aria-labelledby="sights-h">
+  <h2 id="sights-h" class="typed-line"><span class="typed-lead">A tap for</span> <span class="typed" id="typed" aria-live="off">the space station</span><span class="caret" aria-hidden="true"></span></h2>
+  <p class="sub" data-reveal>The space station, meteor showers, eclipses and planet pairings are free. Aurora, Starlink trains and the rest come with LookUp+.</p>
+  <div class="marquee" id="marquee">
+    <ul class="track">
+      <li><img src="/shots/home.webp" width="600" height="1301" loading="lazy" decoding="async" alt="Home: Go out at 2:35 AM. ISS flyover, look to the west-southwest. Clear until 6:00 AM."></li>
+      <li><img src="/shots/look.webp" width="600" height="1301" loading="lazy" decoding="async" alt="The Look sheet: a countdown, the pass drawn across the sky, and Let Pip show you."></li>
+      <li><img src="/shots/aim.webp" width="600" height="1301" loading="lazy" decoding="async" alt="Catch it: prop your phone up and bring Pip into the ring."></li>
+      <li><img src="/shots/caught.webp" width="600" height="1301" loading="lazy" decoding="async" alt="You caught it: your fifth sighting, and a Station spotter patch up a level."></li>
+      <li><img src="/shots/week.webp" width="600" height="1301" loading="lazy" decoding="async" alt="The Week tab: one bar per night with each sight on its real time."></li>
+      <li><img src="/shots/explore.webp" width="600" height="1301" loading="lazy" decoding="async" alt="Explore: Jupiter, Mars and 3 more up tonight, over a live map of the sky."></li>
+      <li><img src="/shots/search.webp" width="600" height="1301" loading="lazy" decoding="async" alt="Find something: searching the sky for Orion."></li>
+      <li><img src="/shots/object.webp" width="600" height="1301" loading="lazy" decoding="async" alt="Saturn: up now, look west-southwest, about halfway up."></li>
+      <li><img src="/shots/where.webp" width="600" height="1301" loading="lazy" decoding="async" alt="Where to go tonight: your places, clearest first."></li>
+      <li><img src="/shots/transit.webp" width="600" height="1301" loading="lazy" decoding="async" alt="The space station crossing the Moon, in two days, with directions to the spot."></li>
+      <li><img src="/shots/catches.webp" width="600" height="1301" loading="lazy" decoding="async" alt="The Log: your catches spread out as a grid of pictures."></li>
+      <li><img src="/shots/patches.webp" width="600" height="1301" loading="lazy" decoding="async" alt="The Log's mission patches, earned and still to earn."></li>
     </ul>
   </div>
-  <div class="links">
-    <a class="btn" href="/support/">Support</a>
-    <a class="btn" href="/privacy/">Privacy Policy</a>
-    <a class="btn" href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/">Terms of Use</a>
+</section>
+
+<section class="app" id="app" aria-labelledby="app-h">
+  <h2 id="app-h" class="h-center" data-reveal>One app for<br>everything overhead.</h2>
+  <div class="tiles">
+    <article class="tile" data-reveal>
+      <h3>Tonight, in one sentence</h3>
+      <p>"Go out at 2:35 AM." What, when, which way to face and whether the clouds will let you.</p>
+      <img src="/shots/home.webp" width="600" height="1301" loading="lazy" decoding="async" alt="">
+    </article>
+    <article class="tile" data-reveal style="--d:.08s">
+      <h3>The whole week at a glance</h3>
+      <p>One bar a night, each sight on its real time. The good nights show themselves.</p>
+      <img src="/shots/week.webp" width="600" height="1301" loading="lazy" decoding="async" alt="">
+    </article>
+    <article class="tile" data-reveal style="--d:.16s">
+      <h3>Everything in your sky</h3>
+      <p>A live map of what's above you. Search for Saturn, or wind the night forward.</p>
+      <img src="/shots/explore.webp" width="600" height="1301" loading="lazy" decoding="async" alt="">
+    </article>
+    <article class="tile" data-reveal>
+      <h3>Where to look, in plain words</h3>
+      <p>"Face west-southwest, about halfway up." Words first, never a wall of numbers.</p>
+      <img src="/shots/look.webp" width="600" height="1301" loading="lazy" decoding="async" alt="">
+    </article>
+    <article class="tile" data-reveal style="--d:.08s">
+      <h3>Your catches, in a pile</h3>
+      <p>Every picture you take lands in the Log, and in a LookUp album in your Photos.</p>
+      <img src="/shots/catches.webp" width="600" height="1301" loading="lazy" decoding="async" alt="">
+    </article>
+    <article class="tile" data-reveal style="--d:.16s">
+      <h3>A patch for everything you catch</h3>
+      <p>Mission patches in bronze, silver and gold, one for each meteor shower, and a few secrets.</p>
+      <img src="/shots/patches.webp" width="600" height="1301" loading="lazy" decoding="async" alt="">
+    </article>
   </div>
-  <footer>© 2026 Brilliant Disruptions</footer>
+</section>
+
+<section class="pip-sec" id="pip" aria-labelledby="pip-h">
+  <div class="pip-copy">
+    <button class="pip pip-big" type="button" aria-label="Pip. Poke it."><span class="pip-body"><i class="eye"></i><i class="eye"></i></span></button>
+    <h2 id="pip-h" data-reveal>Meet Pip.<br><span class="dim">It shows you where.</span></h2>
+    <ol class="beats">
+      <li data-reveal><b>Tap Pip, from anywhere in the app.</b> Your camera opens on the live sky.</li>
+      <li data-reveal style="--d:.08s"><b>Follow it.</b> Pip flies to the brightest thing up, and waits at the edge of the screen on the side you need to turn.</li>
+      <li data-reveal style="--d:.16s"><b>Tap Pip to catch it.</b> The picture goes to your Photos and your Log.</li>
+    </ol>
+  </div>
+  <div class="panel" data-reveal>
+    <figure class="phone">
+      <div class="screen">
+        <video id="pip-video" muted loop playsinline preload="none" poster="/shots/pip-poster.webp" width="540" height="1170" aria-label="A recording of the app: Pip wakes, lights up the sky over you, and leads the way to Saturn and a space station pass.">
+          <source src="/shots/pip.mp4" type="video/mp4">
+        </video>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<section class="caught" aria-labelledby="caught-h">
+  <div class="fan" data-reveal aria-hidden="true">
+    <img src="/shots/aim.webp" width="600" height="1301" loading="lazy" decoding="async" alt="">
+    <img src="/shots/caught.webp" width="600" height="1301" loading="lazy" decoding="async" alt="">
+    <img src="/shots/secret.webp" width="600" height="1301" loading="lazy" decoding="async" alt="">
+  </div>
+  <h2 id="caught-h" class="h-center" data-reveal>Every catch, celebrated.</h2>
+  <div class="facts">
+    <div data-reveal><h3>A new patch, stitched on</h3><p>Catch the station once for bronze, five times for silver. Secret patches arrive under clouds you rub away.</p></div>
+    <div data-reveal style="--d:.08s"><h3>You weren't alone</h3><p>LookUp counts how many people were under the same pass in a dark sky as you. Under it, not watching: clouds aren't counted.</p></div>
+    <div data-reveal style="--d:.16s"><h3>Kept in your Photos</h3><p>Pictures live in a LookUp album, with what, when and where written into each one. On a new phone they bring your patches back.</p></div>
+  </div>
+</section>
+
+<section class="plus" id="plus" aria-labelledby="plus-h">
+  <h2 id="plus-h" class="h-center" data-reveal>Free does the job.<br><span class="dim">LookUp+ never misses a thing.</span></h2>
+  <div class="plans">
+    <div class="plan" data-reveal>
+      <h3>Free</h3>
+      <p class="plan-sub">The alerts most people come for, and everything you need to catch them.</p>
+      <ul>
+        <li>Space station alerts, checked against the clouds</li>
+        <li>Meteor showers, solar and lunar eclipses, planet pairings and full Moons</li>
+        <li>Tonight's verdict, the live sky map and Pip's camera</li>
+        <li>The Log, mission patches and share cards</li>
+      </ul>
+    </div>
+    <div class="plan plan-plus" data-reveal style="--d:.1s">
+      <h3>LookUp<i>+</i></h3>
+      <p class="plan-sub">Everything in Free, and the rarer things that don't wait.</p>
+      <ul>
+        <li>Every alert: live aurora with a wake-me, Starlink trains, Tiangong, rocket launches, bright comets, and the Moon covering a star or planet</li>
+        <li>Nights not to miss, when the Moon and planets gather</li>
+        <li>Where to go tonight for a clearer, darker sky</li>
+        <li>Any of the next 14 nights, at as many places as you like</li>
+        <li>The Pro camera, with timelapses that start and stop by themselves</li>
+        <li>Where to stand when the station crosses the Sun or Moon</li>
+      </ul>
+      <p class="plan-note">7 days free on the yearly plan. You subscribe in the app, through Apple or Google.</p>
+    </div>
+  </div>
+</section>
+
+<section class="private">
+  <h2 data-reveal>Worked out on your phone.<br><span class="dim">No account. No ads. No tracking.</span></h2>
+  <p data-reveal>Only a rough place, to about a kilometre, ever leaves your phone, so our server can ask for the cloud forecast. <a href="/privacy/">Read the privacy policy</a></p>
+</section>
+
+<section class="get" id="get" aria-labelledby="get-h">
+  <div class="get-panel" data-reveal>
+    <button class="pip pip-mid" type="button" aria-label="Pip. Poke it."><span class="pip-body"><i class="eye"></i><i class="eye"></i></span></button>
+    <h2 id="get-h">Next time something flies over, be outside.</h2>
+    <p>LookUp is coming to iPhone and Android.</p>
+    <!-- When the app is live, turn these into links: <a class="pill pill-light" href="https://apps.apple.com/app/id…">Download for iPhone</a> and the Google Play one, and change the "Coming to" lines above. -->
+    <div class="cta-row">
+      <span class="pill pill-glass soon">App Store <small>soon</small></span>
+      <span class="pill pill-glass soon">Google Play <small>soon</small></span>
+    </div>
+  </div>
+</section>
+
 </main>
+
+<footer class="foot">
+  <a class="brand" href="/">LookUp<i>.</i></a>
+  <div class="foot-links">
+    <a href="/support/">Support</a>
+    <a href="/privacy/">Privacy Policy</a>
+    <a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/">Terms of Use</a>
+  </div>
+  <p>Cloud forecasts from MET Norway (CC BY 4.0). © 2026 Brilliant Disruptions</p>
+</footer>
+
+<script src="/home.js" defer></script>
 </body>
 </html>
