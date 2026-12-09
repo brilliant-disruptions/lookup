@@ -75,6 +75,7 @@
   <h2 id="how-h" class="h-center" data-reveal>How it works</h2>
   <div class="how-grid">
     <ol class="steps" id="steps">
+      <li class="rail" aria-hidden="true"><i id="rail-fill"></i></li>
       <li class="step on" data-step="0">
         <h3>It taps you.</h3>
         <p>Ten minutes before the space station, a meteor shower's peak or an eclipse. Open the app and Home says the rest in one sentence.</p>
@@ -83,7 +84,7 @@
       <li class="step" data-step="1">
         <h3>Pip shows you where.</h3>
         <p>Tap the green light and hold your phone up. Pip flies to it, and waits at the edge of the screen on the side you need to turn.</p>
-        <img class="step-shot" src="/shots/pip-poster.webp" width="540" height="1170" loading="lazy" decoding="async" alt="The sky over you with Pip leading the way.">
+        <video class="step-shot" data-auto muted loop playsinline preload="none" poster="/shots/pip-poster.webp" width="540" height="1170" aria-label="A recording of the app: Pip wakes, lights up the sky over you and leads the way."><source src="/shots/pip.mp4" type="video/mp4"></video>
       </li>
       <li class="step" data-step="2">
         <h3>You catch it.</h3>
@@ -108,6 +109,8 @@
   <div class="plans">
     <div class="plan" data-reveal>
       <h3>Free</h3>
+      <p class="price"><b>$0</b></p>
+      <p class="price-sub">No account needed.</p>
       <ul>
         <li>Space station alerts, checked against the clouds</li>
         <li>Meteor showers, eclipses, planet pairings, full Moons</li>
@@ -117,15 +120,17 @@
     </div>
     <div class="plan plan-plus" data-reveal style="--d:.1s">
       <h3>LookUp<i>+</i></h3>
+      <p class="price"><b>$29.99</b> a year</p>
+      <p class="price-sub">or $4.99 a month. 7 days free on the yearly plan.</p>
       <ul>
         <li>Aurora, Starlink trains, launches and comets</li>
         <li>Where to go tonight for a clearer, darker sky</li>
         <li>The next 14 nights, at any place you save</li>
         <li>The Pro camera and self-starting timelapses</li>
       </ul>
-      <p class="plan-note">7 days free on the yearly plan.</p>
     </div>
   </div>
+  <p class="plans-note" data-reveal>Prices in US dollars. The App Store or Google Play shows yours.</p>
 </section>
 
 <section class="get" id="get" aria-labelledby="get-h">

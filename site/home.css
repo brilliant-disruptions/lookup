@@ -1,6 +1,7 @@
 /* LookUp home. "Night glass" tokens from lib/ui/theme.dart; dark only, like the app.
-   Five sections, one idea each. Two moments of motion: Pip flies the pass on load, and the
-   phone in "How it works" changes its screen as you scroll. */
+   Five sections, one idea each. Motion follows the subject: Pip flies the pass and rides on as you scroll, stars
+   twinkle and a meteor crosses now and then, a rail follows you through "How it works" while the
+   phone turns to its next screen, and aurora drifts behind LookUp+. */
 @font-face { font-family: Inter; src: url(/fonts/inter.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
 :root {
   color-scheme: dark;
@@ -68,6 +69,13 @@ a.pill-glass:hover { background: rgba(255, 255, 255, 0.11); }
     radial-gradient(110% 55% at 50% 100%, rgba(90, 162, 255, 0.26), transparent 70%),
     linear-gradient(180deg, var(--black) 0%, var(--night) 62%, #12234A 100%); }
 .stars { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.tw { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: #fff; opacity: .15; animation: twinkle var(--t, 4s) ease-in-out var(--dl, 0s) infinite; pointer-events: none; }
+@keyframes twinkle { 50% { opacity: 1; scale: 1.8; box-shadow: 0 0 6px 1px rgba(255, 255, 255, 0.6); } }
+.meteor { position: absolute; left: var(--x, 70%); top: var(--y, 12%); width: 130px; height: 1.5px; border-radius: 2px; opacity: 0; pointer-events: none; rotate: 148deg;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.9)); animation: meteor var(--every, 11s) linear var(--dl, 3s) infinite; }
+@keyframes meteor { 0% { opacity: 0; translate: 0 0; } 1% { opacity: 1; } 7% { opacity: 0; translate: -260px 162px; } 100% { opacity: 0; translate: -260px 162px; } }
+.hero-copy { translate: 0 calc(var(--p, 0) * -46px); opacity: calc(1 - var(--p, 0) * 1.25); }
+.hero-phone { translate: 0 calc(var(--p, 0) * -70px); }
 .hero-copy { position: relative; z-index: 2; max-width: 900px; margin: 0 auto; }
 .status { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 13px; margin-bottom: 26px; border-radius: 999px;
   font-size: 13px; font-weight: 550; color: var(--pip); border: 1px solid rgba(201, 242, 92, 0.3); background: rgba(201, 242, 92, 0.07); }
@@ -153,19 +161,31 @@ h1 { font-size: clamp(40px, 7.2vw, 88px); line-height: .98; max-width: 14ch; mar
 /* How it works: the words scroll, the phone stays and changes its screen. */
 .how { padding-top: clamp(40px, 6vw, 80px); }
 .how-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(28px, 6vw, 90px); max-width: 980px; margin: 0 auto; }
+.steps { position: relative; padding-left: 34px; }
+.rail { position: absolute; left: 0; top: 14vh; bottom: 14vh; width: 2px; border-radius: 2px; background: var(--line); }
+#rail-fill { position: absolute; inset: 0 0 auto 0; height: calc(var(--rail, 0) * 100%); border-radius: 2px; background: linear-gradient(180deg, transparent, var(--pip)); }
+#rail-fill::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--pip); box-shadow: 0 0 16px 4px rgba(201, 242, 92, 0.55); }
 .step { min-height: 78vh; display: flex; flex-direction: column; justify-content: center; opacity: .28; transition: opacity .5s var(--ease); }
 .step.on { opacity: 1; }
+.step h3, .step p { transition: transform .6s var(--ease); }
+.step:not(.on) h3, .step:not(.on) p { transform: translateX(-10px); }
 .step h3 { font-size: clamp(30px, 4vw, 48px); font-weight: 640; letter-spacing: -0.045em; line-height: 1; }
 .step p { max-width: 400px; margin-top: 16px; font-size: clamp(17px, 1.5vw, 19px); color: var(--grey); text-wrap: pretty; }
 .step-shot { display: none; }
+video.step-shot { height: auto; background: var(--black); }
 .how-phone { position: sticky; top: 0; height: 100vh; padding-top: 64px; display: grid; place-items: center; }
 .how-phone .phone { width: min(280px, calc((100vh - 200px) * .46)); }
-#how-screen > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transform: scale(1.04); transition: opacity .55s var(--ease), transform .7s var(--ease); }
-#how-screen > .on { opacity: 1; transform: none; }
+.how-phone { perspective: 1100px; }
+.how-phone .phone.swap { animation: swap .8s var(--ease); }
+@keyframes swap { 0% { transform: rotateY(-16deg) rotateX(4deg) scale(.96); } 100% { transform: none; } }
+#how-screen > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transform: translateY(26px) scale(1.03); filter: blur(10px); transition: opacity .55s var(--ease), transform .7s var(--ease), filter .6s var(--ease); }
+#how-screen > .on { opacity: 1; transform: none; filter: none; }
 @media (max-width: 760px) {
   .how-grid { grid-template-columns: 1fr; }
   .how-phone { display: none; }
-  .steps { display: grid; gap: 64px; margin-top: 44px; }
+  .steps { display: grid; gap: 64px; margin-top: 44px; padding-left: 0; }
+  .rail { display: none; }
+  .step:not(.on) h3, .step:not(.on) p { transform: none; }
   .step { min-height: 0; opacity: 1; text-align: center; align-items: center; }
   .step-shot { display: block; width: min(250px, 66vw); margin-top: 26px; border-radius: 30px; box-shadow: 0 0 0 1px var(--line), 0 30px 70px rgba(0, 0, 0, 0.55); }
 }
@@ -175,6 +195,21 @@ h1 { font-size: clamp(40px, 7.2vw, 88px); line-height: .98; max-width: 14ch; mar
 .plan { padding: 34px 32px; border-radius: 30px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
 .plan h3 { font-size: 30px; letter-spacing: -0.04em; }
 .plan h3 i { font-style: normal; color: var(--blue); }
+.price { margin-top: 14px; color: var(--grey); font-size: 17px; }
+.price b { font-size: clamp(40px, 5vw, 54px); font-weight: 640; letter-spacing: -0.045em; line-height: 1; color: var(--white); font-variant-numeric: tabular-nums; margin-right: 4px; }
+.price-sub { margin-top: 8px; font-size: 15px; color: var(--grey); }
+.plans-note { margin-top: 20px; text-align: center; font-size: 14px; color: var(--dim); }
+.plan { position: relative; overflow: hidden; }
+.plan > * { position: relative; }
+.plan-plus::before { content: ""; position: absolute; inset: -40% -20% 35% -20%; pointer-events: none; opacity: .5; filter: blur(42px);
+  background: radial-gradient(40% 60% at 25% 50%, rgba(61, 214, 140, 0.55), transparent 70%), radial-gradient(40% 60% at 70% 40%, rgba(167, 139, 250, 0.5), transparent 70%), radial-gradient(30% 50% at 50% 70%, rgba(90, 162, 255, 0.5), transparent 70%);
+  animation: aurora 14s ease-in-out infinite alternate; }
+@keyframes aurora { 0% { transform: translateX(-9%) skewX(-8deg) scaleY(.9); } 50% { transform: translateX(6%) skewX(6deg) scaleY(1.15); } 100% { transform: translateX(-3%) skewX(-3deg) scaleY(1); } }
+.js .plan li { opacity: 0; transform: translateX(-12px); transition: opacity .6s var(--ease), transform .6s var(--ease); transition-delay: calc(var(--d, 0s) + .25s + var(--n, 0) * 90ms); }
+.js .plan.in li { opacity: 1; transform: none; }
+.plan li:nth-child(2) { --n: 1; } .plan li:nth-child(3) { --n: 2; } .plan li:nth-child(4) { --n: 3; }
+.js .plan li::before { scale: 0; transition: scale .5s cubic-bezier(.3, 1.7, .4, 1); transition-delay: inherit; }
+.js .plan.in li::before { scale: 1; }
 .plan-sub { margin-top: 6px; color: var(--grey); font-size: 15.5px; }
 .plan ul { margin-top: 22px; display: grid; gap: 13px; }
 .plan li { position: relative; padding-left: 30px; font-size: 15.5px; line-height: 1.45; text-wrap: pretty; }
@@ -194,6 +229,8 @@ h1 { font-size: clamp(40px, 7.2vw, 88px); line-height: .98; max-width: 14ch; mar
     radial-gradient(90% 70% at 50% 100%, rgba(90, 162, 255, 0.26), transparent 70%),
     linear-gradient(180deg, var(--panel), var(--night));
   box-shadow: inset 0 0 0 1px var(--line); }
+.js .get-panel .pip { opacity: 0; transform: translateY(-70px) scale(.3); transition: opacity .4s .25s, transform 1s cubic-bezier(.3, 1.6, .4, 1) .25s; }
+.js .get-panel.in .pip { opacity: 1; transform: none; }
 .get-panel h2 { max-width: 760px; margin: 40px auto 0; }
 .get-panel p { margin: 18px 0 28px; color: var(--grey); }
 
@@ -209,4 +246,7 @@ h1 { font-size: clamp(40px, 7.2vw, 88px); line-height: .98; max-width: 14ch; mar
   .js .words .w, .js .rise, .js .status, .js [data-reveal], .js .note, .js .nav-cta { opacity: 1; transform: none; filter: none; }
   .js .hero-phone.rise { transform: none; }
   .step { opacity: 1; }
+  .js .plan li, .js .plan li::before, .js .get-panel .pip { opacity: 1; transform: none; scale: 1; }
+  .hero-copy, .hero-phone { translate: none; opacity: 1; }
+  .plan-plus::before { transform: none; }
 }

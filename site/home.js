@@ -31,7 +31,11 @@
 
   // How it works: the step crossing the middle of the screen picks the phone's screen.
   const steps = $$('#steps .step'), screens = $$('#how-screen > *'), vid = $('#pip-video');
+  let shown = 0;
+  const howPhone = $('.how-phone .phone');
   const show = (n) => {
+    if (n !== shown && howPhone && !still) { howPhone.classList.remove('swap'); void howPhone.offsetWidth; howPhone.classList.add('swap'); }
+    shown = n;
     steps.forEach((s, i) => s.classList.toggle('on', i === n));
     screens.forEach((s, i) => s.classList.toggle('on', i === n));
     if (vid && !still) { screens[n] === vid ? vid.play().catch(() => {}) : vid.pause(); }
@@ -41,7 +45,22 @@
       if (e.isIntersecting) show(+e.target.dataset.step);
     }), { rootMargin: '-50% 0px -50% 0px' });
     steps.forEach((s) => mid.observe(s));
+    // The rail fills as you read down, with a light at its tip.
+    const list = $('#steps');
+    const rail = () => {
+      const r = list.getBoundingClientRect(), pad = innerHeight * 0.14;
+      const k = (innerHeight / 2 - r.top - pad) / (r.height - pad * 2);
+      list.style.setProperty('--rail', Math.min(1, Math.max(0, k)).toFixed(3));
+    };
+    if (!still) { addEventListener('scroll', rail, { passive: true }); addEventListener('resize', rail); rail(); }
+    else list.style.setProperty('--rail', 1);
   }
+
+  // Recordings inside the steps (phones) play only while on screen.
+  $$('video[data-auto]').forEach((v) => {
+    if (still) { v.controls = true; return; }
+    new IntersectionObserver(([e]) => { e.isIntersecting ? v.play().catch(() => {}) : v.pause(); }, { threshold: 0.4 }).observe(v);
+  });
 
   // Pip watches the pointer and squishes when poked.
   const pips = $$('.pip');
@@ -91,7 +110,18 @@
     ['#arc-ahead', '#arc-trail', '#arc-mask'].forEach((id) => $(id).setAttribute('d', d));
     place(at);
   };
-  const land = () => { hp.classList.add('landed'); note.classList.add('in'); };
+  let landed = false;
+  const hero = $('.hero');
+  // After landing, scrolling carries Pip on along the pass while the words and phone drift up.
+  const ride = () => {
+    const p = Math.min(1, Math.max(0, scrollY / (hero.offsetHeight * 0.8)));
+    hero.style.setProperty('--p', p.toFixed(3));
+    if (landed) place(REST + p * 0.3);
+  };
+  const land = () => {
+    landed = true; hp.classList.add('landed'); note.classList.add('in');
+    addEventListener('scroll', ride, { passive: true }); ride();
+  };
   if (stage && hp) {
     lay(); addEventListener('resize', lay);
     hp.classList.add('out');
@@ -124,5 +154,22 @@
       }
     };
     draw(); addEventListener('resize', draw);
+  }
+
+  // A few stars twinkle, and a meteor crosses now and then: over the hero and the closing panel.
+  if (!still) {
+    let s = 7; const rnd = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const sprinkle = (host, n) => {
+      if (!host) return;
+      for (let i = 0; i < n; i++) {
+        const t = document.createElement('i'); t.className = 'tw';
+        t.style.cssText = `left:${(rnd() * 100).toFixed(1)}%;top:${(rnd() * 62).toFixed(1)}%;--t:${(2.6 + rnd() * 4).toFixed(1)}s;--dl:${(-rnd() * 6).toFixed(1)}s`;
+        host.prepend(t);
+      }
+      const m = document.createElement('i'); m.className = 'meteor';
+      m.style.cssText = `--x:${(55 + rnd() * 35).toFixed(0)}%;--y:${(6 + rnd() * 14).toFixed(0)}%;--every:${(9 + rnd() * 6).toFixed(0)}s;--dl:${(2 + rnd() * 4).toFixed(1)}s`;
+      host.prepend(m);
+    };
+    sprinkle($('.hero'), 16); sprinkle($('.get-panel'), 9);
   }
 })();
